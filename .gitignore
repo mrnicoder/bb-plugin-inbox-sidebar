@@ -1,3 +1,25 @@
+# Build output and dependencies
 dist/
-node_modules/
+node_modules
+*.tgz
+*.tsbuildinfo
+coverage/
+
+# Local tool folders and system files
+.*/
+!.github/
 .DS_Store
+
+# Secrets and private data
+.env*
+.npmrc
+*.pem
+*.key
+*.p12
+*.sqlite
+*.db
+*.log
+
+# Exports of your own sidebar settings: they hold project and thread ids
+/inbox-sidebar*.json
+/backup*.json
