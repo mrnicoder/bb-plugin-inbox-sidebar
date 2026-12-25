@@ -1,0 +1,256 @@
+// What the components put on the screen: rows, buttons, accessible names. Clicks, focus and effects need a browser.
+import { beforeEach, test } from 'node:test';
+import assert from 'node:assert/strict';
+import { DEFAULT_PREFS, inboxSections, projectChips, threadState } from '../lib/model.ts';
+import { answered, buttonNames, buttons, createElement, failed, load, loading, render, resetSdk, rowIds, sdk, textOf } from './helpers/render.mjs';
+
+const { CollapsibleSection } = await load('components/collapsible-section.tsx');
+const { CappedRows } = await load('components/more-row.tsx');
+const { ProjectGroup } = await load('components/project-group.tsx');
+const { SidebarList } = await load('components/sidebar-list.tsx');
+const { StyleOverlay } = await load('components/style-overlay.tsx');
+const { ThreadRow, ThreadRowLayout, TreeRow } = await load('components/thread-row.tsx');
+const { usePeer } = await load('hooks/usePeer.ts');
+const { requestStyle } = await load('lib/style-store.ts');
+const { toggleChildren } = await load('lib/view-store.ts');
+const { toast } = await import('sonner');
+
+beforeEach(resetSdk);
+
+const NOW = 1_800_000_000_000;
+const noop = () => {};
+
+const thread = (id, over = {}) => ({
+  id, projectId: 'p1', parentThreadId: null, displayTitle: `Title ${id}`, latestAttentionAt: NOW, queuedWork: 'none', href: `#/${id}`,
+  status: 'idle', hasPendingInteraction: false, indicator: 'none', activity: { workflows: 0, backgroundAgents: 0, backgroundCommands: 0 },
+  isUnread: false, isArchived: false, host: null, createdAt: NOW, updatedAt: NOW, ...over,
+});
+const needs = { hasPendingInteraction: true };
+const working = { status: 'active' };
+const unread = { isUnread: true };
+const postponed = { at: NOW, until: null };
+
+const context = (over = {}) => ({
+  now: NOW, activeThreadId: null, drafts: new Set(), targetOf: (id) => ({ id }), actions: {}, onNavigate: noop, openOnPeer: noop,
+  hostsById: new Map(), primaryHostId: null, hostScope: null, compact: false, ...over,
+});
+
+/** A row in the state the list itself would give the thread. */
+const row = (over, { mark, ctx } = {}) => {
+  const item = thread('t1', over);
+  return render(ThreadRow, { thread: item, state: threadState(item, mark, undefined, NOW), ctx: context(ctx) });
+};
+
+/** Classes of the button with this accessible name. */
+const classesOf = (html, name) => {
+  const tag = [...html.matchAll(/<button\b[^>]*>/g)].map(([text]) => text).find((text) => text.includes(`aria-label="${name}"`));
+  return /\sclass="([^"]*)"/.exec(tag)[1].split(' ');
+};
+
+const project = { id: 'p1', name: 'atlas' };
+function projectGroup(threads, over = {}) {
+  const [section] = inboxSections(threads, [project], DEFAULT_PREFS, '', new Set(), NOW).projects;
+  return render(ProjectGroup, {
+    section, chip: projectChips([project], DEFAULT_PREFS).get('p1'), expanded: true, ctx: context(),
+    onToggleExpanded: noop, onNewThread: noop, onTogglePinned: noop, onStyle: noop, onMoveThread: noop, onToggleHidden: noop, ...over,
+  });
+}
+const headerOf = (html) => buttons(html).find((button) => button.name.startsWith('atlas'));
+
+const sidebar = () => render(SidebarList, { activeThreadId: null, activeProjectId: null, isCompactViewport: false, onNavigate: noop, searchQuery: '' });
+
+// Static markup runs no effects, so `useHosts` never answers and the full list is out of reach here; its parts are tested below.
+test('SidebarList shows «Загрузка…» and no list while the machines have not answered', () => {
+  sdk.projects = [project];
+  sdk.threads = [thread('t1', needs)];
+  sdk.rpc.prefs_get = answered(DEFAULT_PREFS);
+  const html = sidebar();
+  assert.match(html, /role="status"/);
+  assert.match(textOf(html), /Загрузка…$/);
+  assert.deepEqual(rowIds(html), []);
+  assert.deepEqual(buttonNames(html), []);
+});
+
+test('a failed request ends the loading: usePeer says so, SidebarList names the reason', () => {
+  const Probe = () => String(usePeer().loading);
+  sdk.rpc.peer_get = loading;
+  assert.equal(render(Probe), 'true');
+  sdk.rpc.peer_get = failed('unreachable');
+  assert.equal(render(Probe), 'false');
+  sdk.rpc.prefs_get = failed('prefs are broken');
+  const text = textOf(sidebar());
+  assert.match(text, /prefs are broken$/);
+  assert.doesNotMatch(text, /Загрузка/);
+});
+
+test('a row offers the buttons of its state; «Закрыть» only when nothing is asked or running', () => {
+  assert.deepEqual(buttonNames(row(needs)), ['Позже', 'В архив', 'Ещё']);
+  assert.deepEqual(buttonNames(row(working)), ['Позже', 'В архив', 'Ещё']);
+  assert.deepEqual(buttonNames(row(unread)), ['Позже', 'Закрыть', 'В архив', 'Ещё']);
+  assert.deepEqual(buttonNames(row(unread, { mark: postponed })), ['Снять «Позже»', 'Закрыть', 'В архив', 'Ещё']);
+  assert.deepEqual(buttonNames(row(needs, { mark: postponed })), ['Снять «Позже»', 'В архив', 'Ещё']);
+  assert.deepEqual(buttonNames(row({ isArchived: true })), ['Вернуть из архива']);
+});
+
+test('the stop button is there only for a running server of a live thread', () => {
+  const stop = 'Остановить сервер';
+  for (const compact of [false, true]) {
+    const names = (over) => buttonNames(row(over, { ctx: { compact } }));
+    assert.ok(names({ servers: 1 }).includes(stop));
+    assert.ok(!names({}).includes(stop));
+    assert.ok(!names({ servers: 0 }).includes(stop));
+    assert.ok(!names({ servers: 1, isArchived: true }).includes(stop));
+  }
+});
+
+test('touch layout: «Ещё» replaces the hover buttons', () => {
+  for (const over of [needs, unread, { isArchived: true }]) {
+    assert.deepEqual(buttonNames(row(over, { ctx: { compact: true } })), ['Ещё']);
+  }
+});
+
+test('«Ещё» keeps the classes bb passes to the trigger next to its own', () => {
+  for (const [compact, size] of [[false, 'size-6'], [true, 'size-8']]) {
+    const classes = classesOf(row(needs, { ctx: { compact } }), 'Ещё');
+    for (const name of ['select-none', 'rounded', size]) assert.ok(classes.includes(name), `compact ${compact}: ${name}`);
+  }
+});
+
+test('a thread of the second laptop has no bb menu, neither «Ещё» nor right-click', () => {
+  assert.match(row(unread), /data-context-menu="t1"/);
+  const ctx = { targetOf: () => undefined };
+  const wide = row({ ...unread, peer: true }, { ctx });
+  assert.deepEqual(buttonNames(wide), ['Позже', 'Закрыть', 'В архив']);
+  assert.doesNotMatch(wide, /data-context-menu/);
+});
+
+/** A thread of the second laptop on a touch screen, with everything the right side can show: pencil, machine, date. */
+const peerProps = (over, mark) => {
+  const item = thread('t1', { updatedAt: NOW - 3 * 3_600_000, host: { id: 'h2', name: 'studio' }, peer: true, ...over });
+  const hostsById = new Map(['h1', 'h2'].map((id) => [id, { id, name: id === 'h2' ? 'studio' : 'home', status: 'connected', lastSeenAt: NOW }]));
+  return {
+    thread: item, state: threadState(item, mark, undefined, NOW),
+    ctx: context({ targetOf: () => undefined, compact: true, hostsById, primaryHostId: 'h1', drafts: new Set(['t1']) }),
+  };
+};
+
+test('touch layout: a thread of the second laptop starts with a folded «Ещё» and the date', () => {
+  for (const over of [unread, needs, { isArchived: true }]) {
+    const html = render(ThreadRow, peerProps(over));
+    assert.deepEqual(buttons(html), [{ name: 'Ещё', expanded: 'false' }]);
+    assert.ok(classesOf(html, 'Ещё').includes('size-8'));
+    assert.match(textOf(html), /studio3ч$/);
+  }
+  const html = render(ThreadRow, peerProps({ ...needs, servers: 1 }));
+  assert.deepEqual(buttonNames(html), ['Остановить сервер', 'Ещё']);
+  assert.match(html, /aria-label="Черновик"/);
+  assert.doesNotMatch(html, /<a\b(?:(?!<\/a>).)*<button/s);
+});
+
+test('touch layout: the unfolded «Ещё» shows the actions in place of the pencil, machine and date', () => {
+  const cases = [
+    [unread, undefined, ['Позже', 'Закрыть', 'В архив', 'Ещё']],
+    [{ ...needs, servers: 1 }, undefined, ['Остановить сервер', 'Позже', 'В архив', 'Ещё']],
+    [unread, postponed, ['Снять «Позже»', 'Закрыть', 'В архив', 'Ещё']],
+    [{ isArchived: true }, undefined, ['Вернуть из архива', 'Ещё']],
+  ];
+  for (const [over, mark, names] of cases) {
+    const html = render(ThreadRowLayout, { ...peerProps(over, mark), actionsOpen: true, onActionsOpen: noop });
+    assert.deepEqual(buttonNames(html), names);
+    assert.equal(buttons(html).at(-1).expanded, 'true');
+    for (const name of names) assert.ok(classesOf(html, name).includes('size-8'), name);
+    assert.match(textOf(html), /Title t1/);
+    assert.doesNotMatch(html, /studio|3ч|aria-label="Черновик"/);
+  }
+});
+
+test('an unfolded state changes neither a row with the bb menu nor the wide layout', () => {
+  for (const over of [{ targetOf: (id) => ({ id }) }, { compact: false }]) {
+    const props = peerProps(unread);
+    const html = (actionsOpen) => render(ThreadRowLayout, { ...props, ctx: { ...props.ctx, ...over }, actionsOpen, onActionsOpen: noop });
+    assert.match(textOf(html(true)), /studio3ч$/);
+    assert.equal(html(true), html(false));
+  }
+});
+
+test('a rejected icon or colour shows a toast', async (t) => {
+  sdk.projects = [project];
+  sdk.rpc.prefs_get = answered(DEFAULT_PREFS);
+  sdk.mutations.prefs_patch = () => Promise.reject(new Error('disk full'));
+  requestStyle('p1');
+  t.after(() => requestStyle(null));
+  // The window draws in a portal, which static markup skips: take the callback its buttons call.
+  let dialog;
+  render(() => {
+    dialog = StyleOverlay();
+    return null;
+  });
+  const before = toast.getHistory().length;
+  dialog.props.onChange({ color: '#123456' });
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(toast.getHistory().slice(before).map((entry) => entry.title), ['Не получилось: disk full']);
+});
+
+test('a screen reader hears the state after the title', () => {
+  const spoken = (html) => /<span class="sr-only">(.*?)<\/span>/.exec(html)?.[1];
+  assert.equal(spoken(row(needs)), ', Нужен ты');
+  assert.equal(spoken(row({ status: 'error' })), ', Ошибка');
+  assert.equal(spoken(row(working)), ', Работает');
+  assert.equal(spoken(row(unread)), ', Завершён');
+  assert.equal(spoken(row(needs, { mark: postponed })), ', Отложен');
+  assert.equal(spoken(row({}, { ctx: { drafts: new Set(['t1']) } })), ', Черновик');
+  assert.equal(spoken(row({})), undefined);
+});
+
+test('TreeRow shows child threads only while the parent is unfolded', (t) => {
+  const node = { thread: thread('parent'), state: 'done', children: [{ thread: thread('child', needs), state: 'needs', children: [] }] };
+  const tree = () => render(TreeRow, { node, ctx: context() });
+  assert.deepEqual(rowIds(tree()), ['parent']);
+  assert.deepEqual(buttons(tree())[0], { name: 'Развернуть дочерние', expanded: 'false' });
+  toggleChildren('parent');
+  t.after(() => toggleChildren('parent'));
+  assert.deepEqual(rowIds(tree()), ['parent', 'child']);
+  assert.deepEqual(buttons(tree())[0], { name: 'Свернуть дочерние', expanded: 'true' });
+});
+
+test('ProjectGroup renders rows and «Ещё N» only while expanded', () => {
+  const threads = Array.from({ length: 8 }, (_, i) => thread(`t${i}`));
+  const open = projectGroup(threads);
+  assert.equal(headerOf(open).expanded, 'true');
+  assert.equal(rowIds(open).length, 3);
+  assert.equal(buttonNames(open).at(-1), 'Ещё 5');
+  const closed = projectGroup(threads, { expanded: false });
+  assert.equal(headerOf(closed).expanded, 'false');
+  assert.deepEqual(rowIds(closed), []);
+  assert.ok(!buttonNames(closed).includes('Ещё 5'));
+  assert.ok(!buttonNames(projectGroup(threads.slice(0, 3))).some((name) => /^Ещё \d/.test(name)));
+});
+
+test('CollapsibleSection counts its rows in the header and renders them only while open', () => {
+  const section = (open) => render(CollapsibleSection, { title: 'Работают', count: 2, open, onToggle: noop }, createElement('p', null, 'child'));
+  assert.deepEqual(buttons(section(true)), [{ name: '▾ Работают · 2', expanded: 'true' }]);
+  assert.match(section(true), /<p>child<\/p>/);
+  assert.deepEqual(buttons(section(false)), [{ name: '▸ Работают · 2', expanded: 'false' }]);
+  assert.doesNotMatch(section(false), /child/);
+});
+
+test('CappedRows stops at the limit from the settings and says how many are left', () => {
+  const list = () => render(CappedRows, { items: Array.from({ length: 13 }, (_, i) => i), render: (i) => createElement('p', { key: i }, i) });
+  const rows = (html) => html.match(/<p>/g).length;
+  assert.equal(rows(list()), 10);
+  assert.deepEqual(buttonNames(list()), ['Ещё 3']);
+  sdk.settings.sectionVisible = 5;
+  assert.equal(rows(list()), 5);
+  assert.deepEqual(buttonNames(list()), ['Ещё 8']);
+  sdk.settings.sectionVisible = 13;
+  assert.deepEqual(buttonNames(list()), []);
+});
+
+test('the language setting changes the accessible names', () => {
+  sdk.settings.language = 'en';
+  assert.deepEqual(buttonNames(row({ ...unread, servers: 1 })), ['Stop server', 'Later', 'Close', 'Archive', 'More']);
+  assert.match(row(unread), /class="sr-only">, Finished</);
+  assert.deepEqual(buttonNames(projectGroup([thread('t1')], { expanded: false })).slice(1), ['New thread in project', 'Hide project', 'Project icon and colour', 'Pin project']);
+  sdk.settings.language = 'ru';
+  assert.deepEqual(buttonNames(projectGroup([thread('t1')], { expanded: false })).slice(1), ['Новый тред в проекте', 'Скрыть проект', 'Иконка и цвет проекта', 'Закрепить проект']);
+});
