@@ -81,6 +81,12 @@ export default async function plugin(bb: BbPluginApi) {
       description: `${DICTS.en.settingsHighlightProjectHint} / ${DICTS.ru.settingsHighlightProjectHint}`,
       default: true,
     },
+    coloredProviderIcons: {
+      type: "boolean",
+      label: `${DICTS.en.settingsProviderIcons} / ${DICTS.ru.settingsProviderIcons}`,
+      description: `${DICTS.en.settingsProviderIconsHint} / ${DICTS.ru.settingsProviderIconsHint}`,
+      default: true,
+    },
     sectionVisible: {
       type: "number",
       label: "Rows in a section / Строк в разделе",

@@ -4,6 +4,7 @@ import { definePluginApp } from "@get-bb/plugin-sdk/app";
 import { CommandHost, registerCommands } from "./components/command-host.tsx";
 import { HeaderTitle } from "./components/header-title.tsx";
 import { MenuTips } from "./components/menu-tips.tsx";
+import { ProviderUsageIcons } from "./components/provider-usage-icons.tsx";
 import { SettingsPage } from "./components/settings-page.tsx";
 import { SidebarList } from "./components/sidebar-list.tsx";
 import { StyleOverlay } from "./components/style-overlay.tsx";
@@ -28,6 +29,8 @@ export default definePluginApp((app) => {
   app.slots.experimental_appOverlay({ id: "undo-bar", component: UndoBar });
   // Tooltips for our items in the host thread menu.
   app.slots.experimental_appOverlay({ id: "menu-tips", component: MenuTips });
+  // Replaces bb's monochrome provider logos (e.g. Provider Usage panel) when the setting is on.
+  app.slots.experimental_appOverlay({ id: "provider-usage-icons", component: ProviderUsageIcons });
   app.slots.experimental_appOverlay({ id: "command-host", component: CommandHost });
   // The rail icon opens the settings page; `list-checks` is the plugin's own icon from the manifest branding.
   app.slots.navPanel({ id: "settings", title: t.settingsTitle, icon: "list-checks", path: "settings", component: SettingsPage });

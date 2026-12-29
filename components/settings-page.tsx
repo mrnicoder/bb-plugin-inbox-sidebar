@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { experimental_useRpcMutation, useSettings } from "@get-bb/plugin-sdk/app";
+import { experimental_ProviderIcon as ProviderIcon, experimental_useProviders, experimental_useRpcMutation, useSettings } from "@get-bb/plugin-sdk/app";
 import { Input } from "@/components/ui/input";
 import { useLimits } from "../hooks/useLimits.ts";
 import { useT } from "../hooks/useT.ts";
@@ -7,11 +7,14 @@ import { limitSchema, rpcContract } from "../lib/contract.ts";
 import { LANGUAGE_SETTINGS } from "../lib/i18n.ts";
 import { LIMIT_DEFAULTS, LIMIT_RANGES, SECTION_COLLAPSED_DEFAULTS, SECTION_IDS, SECTION_TITLE_KEYS, collapsedKey } from "../lib/model.ts";
 import type { CollapsedKey, LimitKey, SectionId } from "../lib/model.ts";
+import type { ProviderIconEntry } from "../lib/provider-icons.ts";
+import { API_BADGE_COLORS, PROVIDER_ICON_ENTRIES, PROVIDER_ICON_KEYS, isApiProvider, resolveProviderIconKey } from "../lib/provider-icons.ts";
+import { ColoredProviderIcon } from "./provider-icon.tsx";
 
 const LIMIT_KEYS = ["sectionVisible", "moreStep"] as const satisfies readonly LimitKey[];
 const ALL_LIMIT_KEYS = ["projectVisible", ...LIMIT_KEYS, "recentVisible"] as const satisfies readonly LimitKey[];
 
-type FlagKey = CollapsedKey | "highlightCurrentProject";
+type FlagKey = CollapsedKey | "highlightCurrentProject" | "coloredProviderIcons";
 
 const resetButton = "text-xs text-muted-foreground hover:text-foreground disabled:invisible";
 
@@ -48,6 +51,7 @@ export function SettingsPage() {
   const t = useT();
   const limits = useLimits();
   const { values } = useSettings();
+  const { providers } = experimental_useProviders();
   const mutation = experimental_useRpcMutation({ contract: rpcContract, method: "settings_set" });
   // Text being typed per field; absent = show the stored value.
   const [drafts, setDrafts] = useState<Partial<Record<LimitKey, string>>>({});
@@ -90,7 +94,18 @@ export function SettingsPage() {
   };
   const language = typeof values?.language === "string" ? values.language : "auto";
   const sectionChanged = (id: SectionId) => limits.collapsed[id] !== SECTION_COLLAPSED_DEFAULTS[id];
-  const anyChanged = SECTION_IDS.some(sectionChanged) || ALL_LIMIT_KEYS.some((key) => limits[key] !== LIMIT_DEFAULTS[key]) || !limits.highlightCurrentProject || language !== "auto";
+  const anyChanged = SECTION_IDS.some(sectionChanged) || ALL_LIMIT_KEYS.some((key) => limits[key] !== LIMIT_DEFAULTS[key]) || !limits.highlightCurrentProject || !limits.coloredProviderIcons || language !== "auto";
+  const matchedProviders = providers.flatMap((provider) => {
+    const key = resolveProviderIconKey(provider);
+    if (key === null) return [];
+    const entry: ProviderIconEntry = PROVIDER_ICON_ENTRIES[key];
+    return [{
+      provider,
+      key,
+      isApi: entry.badgeText !== undefined || isApiProvider(provider, key),
+      isAdaptive: entry.fill === "currentColor",
+    }];
+  });
 
   const limitField = (key: LimitKey) => {
     const { min, max } = LIMIT_RANGES[key];
@@ -183,11 +198,77 @@ export function SettingsPage() {
         {SECTION_IDS.map((id) => flagRow(collapsedKey(id), t[SECTION_TITLE_KEYS[id]], limits.collapsed[id], sectionChanged(id)))}
         <span className="text-xs text-muted-foreground">{t.settingsCollapsedByDefaultHint}</span>
       </fieldset>
+      <fieldset className="flex flex-col gap-3 rounded-md border border-input p-3">
+        <legend className="px-1 text-xs font-medium text-muted-foreground">{t.settingsProviderIconsGroup}</legend>
+        <div className="flex flex-col gap-1">
+          {flagRow("coloredProviderIcons", t.settingsProviderIcons, limits.coloredProviderIcons, !limits.coloredProviderIcons)}
+          <span className="text-xs text-muted-foreground">{t.settingsProviderIconsHint}</span>
+        </div>
+        <div className="flex flex-col gap-1.5">
+          <span className="text-xs font-medium text-muted-foreground">{t.settingsProviderIconsChanged}</span>
+          {matchedProviders.length === 0 ? (
+            <span className="text-xs text-muted-foreground">{t.settingsProviderIconsNone}</span>
+          ) : (
+            <div className="flex flex-col gap-1.5">
+              {matchedProviders.map(({ provider, key, isApi, isAdaptive }) => (
+                <div
+                  key={provider.id}
+                  className="flex items-center gap-2 rounded border border-input/70 px-2.5 py-1.5 text-xs"
+                >
+                  <span
+                    data-bbs-raw-provider-icon=""
+                    className="inline-flex size-5 shrink-0 items-center justify-center rounded bg-muted/50"
+                    title="bb"
+                  >
+                    <ProviderIcon providerKind="agent" provider={provider} className="size-4" aria-label={provider.displayName} />
+                  </span>
+                  <span aria-hidden="true" className="text-muted-foreground">→</span>
+                  <span className="inline-flex shrink-0 items-center justify-center rounded bg-muted/50 px-1 py-0.5">
+                    <ColoredProviderIcon provider={provider} className="size-4" />
+                  </span>
+                  <span className="min-w-0 flex-1 truncate font-medium">{provider.displayName}</span>
+                  <span className="shrink-0 font-mono text-[10px] text-muted-foreground">{key}</span>
+                  {isApi && (
+                    <span className="shrink-0 rounded bg-[#D97757]/15 px-1 py-0.5 text-[10px] font-medium text-[#D97757]">
+                      {t.settingsProviderIconsApiTag}
+                    </span>
+                  )}
+                  {isAdaptive && (
+                    <span className="shrink-0 rounded bg-muted px-1 py-0.5 text-[10px] text-muted-foreground">
+                      {t.settingsProviderIconsAdaptiveTag}
+                    </span>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+        <details className="text-xs">
+          <summary className="cursor-pointer select-none text-muted-foreground hover:text-foreground">
+            {t.settingsProviderIconsCatalog(PROVIDER_ICON_KEYS.length)}
+          </summary>
+          <div className="mt-2 grid grid-cols-2 gap-1.5 sm:grid-cols-3">
+            {PROVIDER_ICON_KEYS.map((key) => (
+              <div
+                key={key}
+                className="flex items-center gap-1.5 rounded border border-input/60 px-2 py-1"
+                title={key}
+              >
+                <ColoredProviderIcon provider={{ id: key, displayName: key }} className="size-4" />
+                <span className="min-w-0 flex-1 truncate font-mono text-[10.5px]">{key}</span>
+                {API_BADGE_COLORS[key] !== undefined && (
+                  <span className="shrink-0 text-[9px] font-semibold text-muted-foreground">API</span>
+                )}
+              </div>
+            ))}
+          </div>
+        </details>
+      </fieldset>
       <button
         type="button"
         className="self-start rounded-md border border-input px-3 py-1 text-sm hover:bg-accent disabled:opacity-50"
         disabled={!anyChanged}
-        onClick={() => void save("language", { language: null, projectVisible: null, highlightCurrentProject: null, sectionVisible: null, recentVisible: null, moreStep: null, ...Object.fromEntries(SECTION_IDS.map((id) => [collapsedKey(id), null])) }, () => setDrafts({}))}
+        onClick={() => void save("language", { language: null, projectVisible: null, highlightCurrentProject: null, coloredProviderIcons: null, sectionVisible: null, recentVisible: null, moreStep: null, ...Object.fromEntries(SECTION_IDS.map((id) => [collapsedKey(id), null])) }, () => setDrafts({}))}
       >
         {t.settingsResetAll}
       </button>

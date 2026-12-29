@@ -245,6 +245,20 @@ test('highlightCurrentProject: a boolean setting, on by default, bilingual, sett
   assert.ok(!settingsPatchSchema.safeParse({ highlightCurrentProject: 'yes' }).success);
 });
 
+test('coloredProviderIcons: a boolean setting, on by default, bilingual, settable and resettable', async () => {
+  const w = await boot();
+  const setting = w.settings.coloredProviderIcons;
+  assert.equal(setting.type, 'boolean');
+  assert.equal(setting.default, true);
+  assert.match(setting.label, /Updated provider icons \/ Обновлённые иконки провайдеров/);
+  await w.handlers.settings_set({ coloredProviderIcons: false });
+  assert.deepEqual(w.stored, { coloredProviderIcons: false });
+  await w.handlers.settings_set({ coloredProviderIcons: null });
+  assert.deepEqual(w.stored, {});
+  assert.ok(settingsPatchSchema.safeParse({ coloredProviderIcons: true }).success);
+  assert.ok(!settingsPatchSchema.safeParse({ coloredProviderIcons: 'yes' }).success);
+});
+
 test('settings_set: writes values, null resets, a value out of range or not an integer is rejected', async () => {
   const w = await boot();
   await w.handlers.settings_set({ projectVisible: 5, moreStep: 20 });

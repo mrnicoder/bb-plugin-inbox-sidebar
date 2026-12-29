@@ -3,12 +3,14 @@ import { Plus } from "lucide-react";
 import { experimental_ProviderIcon as ProviderIcon, experimental_useProviders, experimental_useSidebarThreads, useBbNavigate, useSdk, useSidebarSplitLayout } from "@get-bb/plugin-sdk/app";
 import type { ExperimentalThreadHeaderTitleProps } from "@get-bb/plugin-sdk/app";
 import { reportFailure } from "../hooks/thread-ops.ts";
+import { useLimits } from "../hooks/useLimits.ts";
 import { usePrefs } from "../hooks/usePrefs.ts";
 import { useT } from "../hooks/useT.ts";
 import { keptStore } from "../lib/kept-store.ts";
 import { projectChips, renameAfterFailure } from "../lib/model.ts";
 import type { RenameDraft } from "../lib/model.ts";
 import { Chip } from "./chip.tsx";
+import { ColoredProviderIcon } from "./provider-icon.tsx";
 import { Tip } from "./tip.tsx";
 import { requestStyle } from "../lib/style-store.ts";
 
@@ -17,6 +19,7 @@ const LIFECYCLES = ["active", "archived"] as const;
 /** Thread header: project icon and name, then the thread title with more room than bb's own. */
 export function HeaderTitle({ threadId, projectId }: ExperimentalThreadHeaderTitleProps) {
   const { prefs } = usePrefs();
+  const { coloredProviderIcons } = useLimits();
   // A layout effect runs before the commits of CommandHost and the list: a thread that opens and turns read at once is not lost.
   // A split screen mounts one header per pane; only the focused pane's thread is the open one. Null: no split.
   const split = useSidebarSplitLayout();
@@ -108,7 +111,13 @@ export function HeaderTitle({ threadId, projectId }: ExperimentalThreadHeaderTit
       )}
       {provider !== undefined && (
         <span className="ml-auto flex shrink-0 items-center pl-1" title={provider.displayName}>
-          <ProviderIcon providerKind="agent" provider={provider} className="size-4" aria-label={provider.displayName} />
+          {coloredProviderIcons ? (
+            <ColoredProviderIcon provider={provider} className="size-4" />
+          ) : (
+            <span data-bbs-raw-provider-icon="" className="inline-flex">
+              <ProviderIcon providerKind="agent" provider={provider} className="size-4" aria-label={provider.displayName} />
+            </span>
+          )}
         </span>
       )}
     </div>
