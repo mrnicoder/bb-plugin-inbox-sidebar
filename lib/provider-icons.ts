@@ -312,6 +312,19 @@ function providerLogoFragments(provider: CssProviderLike): string[] {
   return [...fragments];
 }
 
+/**
+ * An icon another plugin registered for the provider, or bb's glyph for a provider without a logo, is an inline `<svg>`:
+ * no logo URL names the provider. In the Provider Usage panel the accessible name around the icon does:
+ * `<provider>` on a tab, `<provider> <account>` on an account in «All».
+ */
+function usagePanelSvgSelectors(displayName: string): string[] {
+  const name = escapeCssAttr(displayName);
+  return [
+    `[data-provider-usage-header] [role="tab"][aria-label="${name}"]>span>svg`,
+    `[data-provider-usage-header]+[role="tabpanel"] section[aria-label^="${name} "]>div:first-child>span:first-child>svg`,
+  ];
+}
+
 function iconCssBlock(selectors: readonly string[], url: string): string {
   const imgSel = selectors.map((s) => `img[src*="${s}"]:not([data-bbs-raw-provider-icon] *)`).join(",");
   const maskSel = selectors.map((s) => `[style*="${s}"]:not([data-bbs-raw-provider-icon] *)`).join(",");
@@ -328,7 +341,9 @@ function iconCssBlock(selectors: readonly string[], url: string): string {
  */
 export function buildProviderIconsCss(providers: readonly CssProviderLike[]): string {
   const rules: string[] = [];
-  for (const provider of providers) {
+  // «Grok » also starts the label of a «Grok Build» account: the longer name comes later and wins.
+  const byName = [...providers].sort((a, b) => (a.displayName ?? "").length - (b.displayName ?? "").length);
+  for (const provider of byName) {
     const key = resolveProviderIconKey(provider);
     if (key === null) continue;
     const entry: ProviderIconEntry = PROVIDER_ICON_ENTRIES[key];
@@ -336,6 +351,12 @@ export function buildProviderIconsCss(providers: readonly CssProviderLike[]): st
     const fragments = providerLogoFragments(provider).map(escapeCssAttr);
     const lightUrl = providerIconDataUrl(key, "light", withApi);
     rules.push(iconCssBlock(fragments, lightUrl));
+    const svgs = provider.displayName ? usagePanelSvgSelectors(provider.displayName) : [];
+    if (svgs.length > 0) {
+      rules.push(`${svgs.join(",")}{background:url("${lightUrl}") center/contain no-repeat;}`);
+      // Masks stay: another copy of the same icon elsewhere on the page may refer to this one's id.
+      rules.push(`${svgs.map((s) => `${s}>:not(mask,defs)`).join(",")}{display:none;}`);
+    }
     const isThemeAdaptive =
       entry.fill === "currentColor" || (withApi && (API_BADGE_COLORS[key] ?? "#D97757") === "currentColor");
     if (isThemeAdaptive) {
@@ -348,6 +369,8 @@ export function buildProviderIconsCss(providers: readonly CssProviderLike[]): st
         .join(",");
       rules.push(`${darkImgSel}{content:url("${darkUrl}")!important;}`);
       rules.push(`${darkMaskSel}{background-image:url("${darkUrl}")!important;}`);
+      // `:where` adds no weight, so the order of the names above still decides.
+      if (svgs.length > 0) rules.push(`${svgs.map((s) => `:where(.dark,[data-theme="dark"]) ${s}`).join(",")}{background-image:url("${darkUrl}");}`);
     }
   }
   return rules.join("\n");

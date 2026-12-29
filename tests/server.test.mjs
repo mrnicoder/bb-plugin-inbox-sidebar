@@ -245,6 +245,20 @@ test('highlightCurrentProject: a boolean setting, on by default, bilingual, sett
   assert.ok(!settingsPatchSchema.safeParse({ highlightCurrentProject: 'yes' }).success);
 });
 
+test('highlightCurrentThread: a boolean setting, on by default, bilingual, settable and resettable', async () => {
+  const w = await boot();
+  const setting = w.settings.highlightCurrentThread;
+  assert.equal(setting.type, 'boolean');
+  assert.equal(setting.default, true);
+  assert.match(setting.label, /Highlight the open thread \/ Подсвечивать открытый тред/);
+  await w.handlers.settings_set({ highlightCurrentThread: false });
+  assert.deepEqual(w.stored, { highlightCurrentThread: false });
+  await w.handlers.settings_set({ highlightCurrentThread: null });
+  assert.deepEqual(w.stored, {});
+  assert.ok(settingsPatchSchema.safeParse({ highlightCurrentThread: true }).success);
+  assert.ok(!settingsPatchSchema.safeParse({ highlightCurrentThread: 'yes' }).success);
+});
+
 test('coloredProviderIcons: a boolean setting, on by default, bilingual, settable and resettable', async () => {
   const w = await boot();
   const setting = w.settings.coloredProviderIcons;

@@ -81,6 +81,12 @@ export default async function plugin(bb: BbPluginApi) {
       description: `${DICTS.en.settingsHighlightProjectHint} / ${DICTS.ru.settingsHighlightProjectHint}`,
       default: true,
     },
+    highlightCurrentThread: {
+      type: "boolean",
+      label: `${DICTS.en.settingsHighlightThread} / ${DICTS.ru.settingsHighlightThread}`,
+      description: `${DICTS.en.settingsHighlightThreadHint} / ${DICTS.ru.settingsHighlightThreadHint}`,
+      default: true,
+    },
     coloredProviderIcons: {
       type: "boolean",
       label: `${DICTS.en.settingsProviderIcons} / ${DICTS.ru.settingsProviderIcons}`,

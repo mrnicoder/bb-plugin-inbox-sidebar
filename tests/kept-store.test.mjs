@@ -548,3 +548,22 @@ test('SidebarList: a machine tab that hides the open thread keeps the highlight,
   change(() => setHostScope(null));
   assert.deepEqual([rowIds(view.html()), highlighted(view)], [[], false]);
 });
+
+test('SidebarList: the open project and the open thread are highlighted by two independent settings', () => {
+  sdk.settings.projectsCollapsed = false;
+  sdk.rpc.prefs_get = answered({ ...DEFAULT_PREFS, expanded: ['p1'] });
+  sdk.projects = [{ id: 'p1', name: 'One' }];
+  sdk.threads = [thread('m1')];
+  const view = screen(SidebarList, props('m1'));
+  // [the project header is tinted, the thread row is tinted, the thread row is grey]
+  const seen = (project, open) => {
+    Object.assign(sdk.settings, { highlightCurrentProject: project, highlightCurrentThread: open });
+    view.show(props('m1'));
+    const classes = [...view.html().matchAll(/class="([^"]*)"/g)].flatMap((match) => match[1].split(' '));
+    return ['bbs-project-current', 'bbs-thread-current', 'bg-sidebar-accent/70'].map((name) => classes.includes(name));
+  };
+  assert.deepEqual(seen(undefined, undefined), [true, true, false]); // both are on by default
+  assert.deepEqual(seen(false, true), [false, true, false]);
+  assert.deepEqual(seen(true, false), [true, false, true]);
+  assert.deepEqual(seen(false, false), [false, false, true]);
+});

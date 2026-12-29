@@ -112,6 +112,31 @@ test('every catalog key resolves to itself and CSS generation covers provider-us
   assert.doesNotMatch(css, /\/api\/v1\/system\/providers\/mystery\/logo/);
 });
 
+test('Provider Usage: an icon drawn as inline SVG (no logo URL in the page) is found by the provider name', () => {
+  const css = buildProviderIconsCss([
+    { id: 'acp-gemini-google', displayName: 'Google (подписка)', logoUrl: null },
+    { id: 'acp-opencode', displayName: 'open"code', logoUrl: '/api/v1/system/providers/acp-opencode/logo?h=1' },
+    { id: 'acp-grok', displayName: 'Grok Build', logoUrl: null },
+    { id: 'grok', displayName: 'Grok', logoUrl: null },
+    { id: 'mystery', displayName: 'Mystery', logoUrl: null },
+  ]);
+  const rule = (selector) => css.split('\n').find((line) => line.includes(selector) && line.includes('{background:url('));
+  for (const [name, key] of [['Google (подписка)', 'gemini'], ['open\\"code', 'opencode']]) {
+    const url = providerIconDataUrl(key, 'light', false);
+    // The tab of the provider, and the account row in «All», whose label is «<provider> <account>».
+    assert.ok(rule(`[role="tab"][aria-label="${name}"]`)?.includes(url), name);
+    assert.ok(rule(`section[aria-label^="${name} "]`)?.includes(url), name);
+    // The original drawing is hidden, or both would show; its masks stay: a second copy of the icon on the page refers to the same id.
+    assert.ok(css.split('\n').some((line) => line.includes(`[role="tab"][aria-label="${name}"]`) && line.includes('svg>:not(mask,defs)') && line.includes('display:none')), name);
+  }
+  // Every rule by name stays inside the Provider Usage panel.
+  for (const selector of css.match(/[^,{}\n]*aria-label[^,{}\n]*/g)) assert.match(selector, /\[data-provider-usage-header\]/);
+  // «Grok » also starts the label of «Grok Build ...»: the longer name comes later and wins.
+  assert.ok(css.indexOf('section[aria-label^="Grok Build "]') > css.indexOf('section[aria-label^="Grok "]'));
+  assert.ok(css.includes(`:where(.dark,[data-theme="dark"]) [data-provider-usage-header] [role="tab"][aria-label="Grok Build"]`));
+  assert.doesNotMatch(css, /Mystery/);
+});
+
 test('all SVG entries are clean and internal IDs are namespaced per instance', () => {
   for (const [key, entry] of Object.entries(PROVIDER_ICON_ENTRIES)) {
     assert.ok(entry.body.length > 20, `${key} body should be non-empty`);

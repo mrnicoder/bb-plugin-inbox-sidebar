@@ -10,6 +10,7 @@ const { Reorderable } = await load('components/reorderable.tsx');
 const { ProjectGroup } = await load('components/project-group.tsx');
 const { ArchivedRows, SidebarList } = await load('components/sidebar-list.tsx');
 const { SettingsPage } = await load('components/settings-page.tsx');
+const { PROVIDER_ICON_KEYS } = await load('lib/provider-icons.ts');
 const { StyleOverlay } = await load('components/style-overlay.tsx');
 const { ThreadRow, ThreadRowLayout, TreeRow } = await load('components/thread-row.tsx');
 const { usePeer } = await load('hooks/usePeer.ts');
@@ -354,27 +355,41 @@ test('«Подсвечивать текущий проект» off: no highlight
   assert.deepEqual(rowIds(view.html()), ['grandkid']);
 });
 
-test('the settings page shows the switch of the current project after the project limit, saves it and resets it', (t) => {
-  const label = 'Подсвечивать текущий проект';
-  const box = () => {
+test('the settings page shows the switches of the current project and the open thread together, saves each and resets both', (t) => {
+  const project = 'Подсвечивать текущий проект';
+  const open = 'Подсвечивать открытый тред';
+  const boxes = () => {
     const html = render(SettingsPage);
     const names = [...html.matchAll(/<(?:input|select)\b[^>]*aria-label="([^"]*)"/g)].map((match) => match[1]);
-    assert.equal(names[names.indexOf('Тредов в открытом проекте') + 1], label);
+    assert.equal(names[names.indexOf(project) + 1], open);
     assert.ok(html.includes('Проект открытого треда получает фон цвета своей иконки. Если проект свёрнут, под ним виден открытый тред.'));
-    return new RegExp(`<input[^>]*aria-label="${label}"[^>]*>`).exec(html)[0].includes('checked');
+    return [project, open].map((label) => new RegExp(`<input[^>]*aria-label="${label}"[^>]*>`).exec(html)[0].includes('checked'));
   };
-  assert.equal(box(), true);
+  assert.deepEqual(boxes(), [true, true]);
   const saved = [];
   sdk.mutations.settings_set = async (patch) => { saved.push(patch); };
   const view = live(SettingsPage, {});
   t.after(view.unmount);
-  view.check(label, false);
+  view.check(project, false);
+  view.check(open, false);
+  assert.deepEqual(saved, [{ highlightCurrentProject: false }, { highlightCurrentThread: false }]);
   sdk.settings.highlightCurrentProject = false;
-  assert.equal(box(), false);
+  assert.deepEqual(boxes(), [false, true]);
+  sdk.settings.highlightCurrentProject = true;
+  sdk.settings.highlightCurrentThread = false;
+  assert.deepEqual(boxes(), [true, false]);
   view.show({});
   view.click('Сбросить всё');
-  assert.deepEqual(saved[0], { highlightCurrentProject: false });
-  assert.equal(saved[1].highlightCurrentProject, null);
+  assert.equal(saved[2].highlightCurrentProject, null);
+  assert.equal(saved[2].highlightCurrentThread, null);
+});
+
+test('the settings page scrolls by itself and shows the whole icon catalog without a click', () => {
+  const html = render(SettingsPage);
+  // bb puts a nav panel into an `overflow-hidden` box: without a scroll of its own the page is cut at the bottom.
+  assert.match(html, /^<div class="[^"]*\bh-full\b[^"]*\boverflow-y-auto\b/);
+  assert.ok(!html.includes('<details'));
+  for (const key of PROVIDER_ICON_KEYS) assert.ok(html.includes(`title="${key}"`), key);
 });
 
 /** A project of t0..t8 with five rows and `active` open, on the screen; drops change its order as in the list. */

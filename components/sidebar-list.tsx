@@ -96,7 +96,7 @@ export function ArchivedRows({ rows, ctx }: { rows: readonly TreeNode[]; ctx: Ro
 export function SidebarList({ activeThreadId, onNavigate, isCompactViewport }: PluginThreadListProps) {
   const { prefs, error: prefsError, update } = usePrefs();
   const t = useT();
-  const { projectVisible, recentVisible, collapsed, highlightCurrentProject } = useLimits();
+  const { projectVisible, recentVisible, collapsed, highlightCurrentThread } = useLimits();
   const sdk = useThreadsApi();
   usePeerPolling();
   const { peer, loading: peerLoading } = usePeer();
@@ -238,7 +238,7 @@ export function SidebarList({ activeThreadId, onNavigate, isCompactViewport }: P
   );
   const chips = useMemo(() => (prefs === null ? null : projectChips(projects, prefs)), [projects, prefs]);
   const activeProjectId = activeThreadId === null ? undefined : threadById.get(activeThreadId)?.projectId;
-  const activeColor = highlightCurrentProject && activeProjectId !== undefined ? chips?.get(activeProjectId)?.color : undefined;
+  const activeColor = highlightCurrentThread && activeProjectId !== undefined ? chips?.get(activeProjectId)?.color : undefined;
   // Stable between renders that change nothing a row shows, so memoised rows skip typing in the filter.
   const ctx: RowContext = useMemo(
     () => ({ now, activeThreadId, activeColor, drafts: draftIds, targetOf, actions, onNavigate, openOnPeer: openThreadOnPeer, compact: isCompactViewport, hostsById, primaryHostId, hostScope }),
