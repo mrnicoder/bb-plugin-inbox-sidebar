@@ -182,17 +182,21 @@ test('kept: closed from the header before the list saw it open (phone), it does 
   assert.equal(step(store, { a: 'done', b: 'done' }, 'a'), null);
 });
 
-test('kept: only close and undo announce a change; an ordinary commit does not', () => {
+test('kept: close, undo and a commit that opens another thread announce a change; an ordinary commit does not', () => {
   const store = createKeptStore();
   let calls = 0;
   store.subscribe(() => { calls += 1; });
   step(store, { a: 'unread' }, 'a');
   step(store, { a: 'done' }, 'a');
-  assert.deepEqual([calls, store.version()], [0, 0]);
+  assert.deepEqual([calls, store.version()], [1, 1]);
+  step(store, { a: 'done' }, null);
+  assert.deepEqual([calls, store.version()], [1, 1]);
   store.close('a');
   store.reopen('a');
   store.reopen('a');
-  assert.deepEqual([calls, store.version()], [2, 2]);
+  assert.deepEqual([calls, store.version()], [3, 3]);
+  step(store, { a: 'done', b: 'done' }, 'b');
+  assert.deepEqual([calls, store.version()], [4, 4]);
 });
 
 test('inboxSections: the kept thread waits in its old place, in the project too, and leaves «Недавние»', () => {
@@ -368,6 +372,49 @@ test('next-waiting: from the kept thread it goes to the one below, also after «
   // Another thread opens with no news about the threads: n3 leaves the round.
   header.show({ threadId: 'n2', projectId: 'p1' });
   assert.equal(nextFrom('n2'), 'n4');
+});
+
+test('split screen: only the focused pane is the open thread, and moving the focus opens another one', () => {
+  const Panes = () => ['w1', 'w2'].map((threadId) => createElement(HeaderTitle, { key: threadId, threadId, projectId: 'p1' }));
+  const focus = (id) => { sdk.split = { panes: ['w1', 'w2'].map((threadId) => ({ paneId: threadId, threadId, isFocused: threadId === id })) }; };
+  const waiting = () => rowIds(list(sdk.threads, null));
+  sdk.threads = [unread('w1'), unread('w2')];
+  const host = screen(CommandHost, {});
+  focus('w1');
+  const panes = screen(Panes, {});
+  sdk.threads = [thread('w1'), unread('w2')];
+  host.show({});
+  assert.deepEqual(waiting(), ['w1', 'w2']);
+  focus('w2');
+  panes.show({});
+  sdk.threads = [thread('w1'), thread('w2')];
+  host.show({});
+  assert.deepEqual(waiting(), ['w2']);
+  // The focus goes to a pane without a thread: nothing else has been opened.
+  focus(null);
+  panes.show({});
+  assert.deepEqual(waiting(), ['w2']);
+});
+
+test('the list alone opens another thread: the commands drop the old kept one, in a few renders', () => {
+  let renders = 0;
+  const List = ({ states, active }) => {
+    renders += 1;
+    useKeptThread(states, active);
+    return null;
+  };
+  sdk.threads = [unread('q1'), unread('q2', { updatedAt: NOW - 1 }), thread('q3')];
+  const host = screen(CommandHost, {});
+  const states = new Map([['q1', 'done'], ['q2', 'unread'], ['q3', 'done']]);
+  const view = screen(List, { states: new Map([...states, ['q1', 'unread']]), active: 'q1' });
+  sdk.threads = [thread('q1'), unread('q2', { updatedAt: NOW - 1 }), thread('q3')];
+  host.show({});
+  view.show({ states, active: 'q1' });
+  assert.equal(nextFrom('q2'), 'q1');
+  renders = 0;
+  view.show({ states, active: 'q3' });
+  assert.equal(nextFrom('q2'), null);
+  assert.equal(renders, 2);
 });
 
 test('SidebarList: a nested thread opens its parents once; collapsed afterwards, they stay collapsed', () => {

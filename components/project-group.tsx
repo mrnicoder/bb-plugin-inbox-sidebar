@@ -108,7 +108,7 @@ export function ProjectGroup({
             items={[...section.rows, ...section.hidden]}
             visible={section.rows.length}
             keep={(node) => containsThread(node, ctx.activeThreadId)}
-            render={(node, _index, shown) => (
+            render={(node, show) => (
               <Reorderable
                 key={node.thread.id}
                 disabled={reorderDisabled}
@@ -118,7 +118,7 @@ export function ProjectGroup({
                 // Only itself: the neighbour in the full order may be off the screen, so `dropBefore` picks it. Null = the lower half.
                 ids={[node.thread.id]}
                 onMove={(id, beforeId) =>
-                  onMoveThread(id, dropBefore(section, shown, ctx.drafts, id, node.thread.id, beforeId === null ? "after" : "before"))
+                  onMoveThread(id, dropBefore(section, show, ctx.drafts, id, node.thread.id, beforeId === null ? "after" : "before"))
                 }
               >
                 <TreeRow node={node} ctx={ctx} />

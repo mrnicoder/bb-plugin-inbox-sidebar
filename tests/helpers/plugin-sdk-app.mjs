@@ -8,12 +8,13 @@ export { answered };
 
 const never = () => new Promise(() => {});
 
-/** `mutations`: a call per RPC method; `hosts` and `config`: the machine requests; `status`: of the thread list. What a test leaves out never answers. */
+/** `mutations`: a call per RPC method; `hosts` and `config`: the machine requests; `status`: of the thread list; `split`: the pane layout. What a test leaves out never answers. */
 export const sdk = {};
 export function resetSdk() {
   Object.assign(sdk, {
     settings: { language: 'ru' },
     status: 'ready',
+    split: null,
     threads: [],
     projects: [],
     rpc: { prefs_get: loading, background_get: answered({}), peer_get: answered(null) },
@@ -40,6 +41,7 @@ export const experimental_useSidebarThreads = () => ({ status: sdk.status, threa
 export const useBbNavigate = () => navigate;
 export const useSdk = () => client;
 export const useSettings = () => ({ values: sdk.settings, isLoading: false });
+export const useSidebarSplitLayout = () => sdk.split;
 export const useSidebarThreadDraftIds = () => noDrafts;
 
 export const experimental_useProviders = () => ({ providers: [] });

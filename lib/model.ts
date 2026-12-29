@@ -276,35 +276,47 @@ export function moveThread(prefs: SidebarPrefs, projectId: string, roots: readon
   return { ...prefs, threadOrder: { ...prefs.threadOrder, [projectId]: reorder(roots, id, beforeId) } };
 }
 
+/** What a capped list shows of `items`; rows from index `end` on are there only because they are kept. */
+export type ShowCapped<T> = (items: readonly T[], cap: number) => { rows: readonly T[]; end: number };
+
 /**
  * The root that `moved` goes right before in `rootIds` (null = the end) when it is dropped on the upper or lower half of `target`.
- * `shown` are the displayed rows. A row can stand above roots that come before it in the full order: a lifted waiting one,
- * or the open one past the cap. Next to such a row in the full order a quiet thread would fall behind «Ещё N»,
- * so it follows the nearest displayed row above that stands in its own place.
+ * A displayed row can stand above roots that come before it in the full order (a lifted waiting one), or past the cap
+ * (the open one). Next to such a row a quiet thread could fall behind «Ещё N», so it goes after the nearest
+ * displayed row above where `show`, the list's own cap, still displays it.
  */
 export function dropBefore(
   section: Pick<ProjectSection, "rows" | "hidden" | "rootIds">,
-  shown: readonly TreeNode[],
+  show: ShowCapped<TreeNode>,
   drafts: ReadonlySet<string>,
   moved: string,
   target: string,
   half: "before" | "after",
 ): string | null {
-  const { rootIds, hidden } = section;
-  const ids = shown.map((node) => node.thread.id).filter((id) => id !== moved);
+  const { rootIds } = section;
+  const all = [...section.rows, ...section.hidden];
+  const byId = new Map(all.map((node) => [node.thread.id, node]));
+  const now = show(all, section.rows.length);
+  const pastCap = now.rows.findIndex((node) => node.thread.id === target) >= now.end;
+  const ids = now.rows.map((node) => node.thread.id).filter((id) => id !== moved);
   const outOfPlace = (at: number): boolean => {
     const above = new Set([moved, ...ids.slice(0, at)]);
     return rootIds.slice(0, rootIds.indexOf(ids[at] as string)).some((id) => !above.has(id));
   };
+  const displayed = (beforeId: string | null): boolean => {
+    const order = beforeId === moved ? rootIds : reorder(rootIds, moved, beforeId);
+    // `rows.length` as the limit leaves quiet threads the same room as now.
+    const next = splitVisible(order.map((id) => byId.get(id) as TreeNode), drafts, section.rows.length);
+    return show([...next.rows, ...next.hidden], next.rows.length).rows.some((node) => node.thread.id === moved);
+  };
+  const after = (at: number): string | null => rootIds[at < 0 ? 0 : rootIds.indexOf(ids[at] as string) + 1] ?? null;
   let at = ids.indexOf(target);
-  const lifted = outOfPlace(at);
-  if (half === "before" && !lifted) return target;
+  if (half === "before" && !pastCap && !outOfPlace(at) && displayed(target)) return target;
   // Nothing can stand below the open row past the cap, so both its halves mean the row above.
-  if (lifted && (half === "before" || hidden.some((node) => node.thread.id === target))) at -= 1;
-  const node = [...section.rows, ...hidden].find((root) => root.thread.id === moved);
-  const quiet = node !== undefined && !notable(node, drafts);
-  while (quiet && at >= 0 && outOfPlace(at)) at -= 1;
-  return rootIds[at < 0 ? 0 : rootIds.indexOf(ids[at] as string) + 1] ?? null;
+  if (half === "before" || pastCap) at -= 1;
+  const quiet = !notable(byId.get(moved) as TreeNode, drafts);
+  while (quiet && at >= 0 && (outOfPlace(at) || !displayed(after(at)))) at -= 1;
+  return after(at);
 }
 
 const WAITING_RANK: Partial<Record<ThreadState, number>> = {

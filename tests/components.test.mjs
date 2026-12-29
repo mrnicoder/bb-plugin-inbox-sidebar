@@ -1,7 +1,7 @@
 // What the components put on the screen: rows, buttons, accessible names. Clicks, focus and effects need a browser.
 import { beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { DEFAULT_PREFS, inboxSections, moveThread, projectChips, threadState } from '../lib/model.ts';
+import { DEFAULT_PREFS, dropBefore, inboxSections, moveThread, projectChips, threadState } from '../lib/model.ts';
 import { answered, buttonNames, buttons, createElement, failed, load, loading, render, resetSdk, rowIds, sdk, textOf } from './helpers/render.mjs';
 
 const { CollapsibleSection } = await load('components/collapsible-section.tsx');
@@ -285,6 +285,65 @@ test('drag: the open row past the cap moves onto an ordinary row, and past the r
   more.click('Ещё 3');
   assert.equal(more.drop('t0', 't7', 'after'), 't1 t2 t3 t4 t5 t0 t7');
   assert.equal(more.drop('t1', 't5', 'before'), 't2 t3 t4 t1 t5 t0 t7');
+});
+
+test('drag: past the open row that follows the cap, or past the last revealed one, the thread stays on the screen', (t) => {
+  for (const half of ['before', 'after']) assert.equal(dragging(t, 't5').drop('t1', 't5', half), 't0 t2 t3 t4 t1 t5', half);
+  sdk.settings.moreStep = 1;
+  const more = dragging(t, 't5');
+  more.click('Ещё 3');
+  assert.equal(more.drop('t1', 't6', 'after'), 't0 t2 t3 t4 t5 t1');
+});
+
+test('drag, every small project: a quiet thread stays on the screen; with nothing special around it is a plain reorder', () => {
+  let checked = 0;
+  let plain = 0;
+  const check = ({ size, cap, extra, open, mask }) => {
+    const threads = Array.from({ length: size }, (_, i) => thread(`t${i}`, { updatedAt: NOW - i, isUnread: (mask >> i & 1) === 1 }));
+    const show = (items, limit) => cappedRows(items, limit, extra, (node) => node.thread.id === `t${open}`);
+    const at = (prefs) => {
+      const section = inboxSections(threads, [project], prefs, '', new Set(), NOW, cap).projects[0];
+      return { section, shown: show([...section.rows, ...section.hidden], section.rows.length).rows.map((node) => node.thread.id) };
+    };
+    const { section, shown } = at(DEFAULT_PREFS);
+    for (const moved of shown.filter((id) => (mask >> Number(id.slice(1)) & 1) === 0)) {
+      for (const target of shown.filter((id) => id !== moved)) {
+        for (const half of ['before', 'after']) {
+          const prefs = moveThread(DEFAULT_PREFS, 'p1', section.rootIds, moved, dropBefore(section, show, new Set(), moved, target, half));
+          const next = at(prefs);
+          const label = JSON.stringify({ size, cap, extra, open, mask, moved, target, half, shown, next: next.shown });
+          assert.ok(next.shown.includes(moved), label);
+          checked += 1;
+          if (open !== null || mask !== 0 || target === shown.at(-1)) continue;
+          const rest = section.rootIds.filter((id) => id !== moved);
+          rest.splice(rest.indexOf(target) + (half === 'after' ? 1 : 0), 0, moved);
+          assert.deepEqual(next.section.rootIds, rest, label);
+          plain += 1;
+        }
+      }
+    }
+  };
+  // Everything up to 4 roots; of 5 to 7 roots a fixed pseudo-random sample.
+  for (let size = 2; size <= 4; size += 1) {
+    for (let cap = 0; cap <= size; cap += 1) {
+      for (let extra = 0; extra <= size; extra += 1) {
+        for (let open = -1; open < size; open += 1) {
+          for (let mask = 0; mask < 1 << size; mask += 1) check({ size, cap, extra, open: open < 0 ? null : open, mask });
+        }
+      }
+    }
+  }
+  let seed = 1;
+  const random = (limit) => {
+    seed = (seed * 48271) % 2147483647;
+    return seed % limit;
+  };
+  for (let n = 0; n < 1500; n += 1) {
+    const size = 5 + random(3);
+    const open = random(size + 1);
+    check({ size, cap: random(size + 1), extra: random(4), open: open === size ? null : open, mask: random(3) === 0 ? 0 : random(1 << size) });
+  }
+  assert.ok(checked > 10_000 && plain > 500, `${checked} drops, ${plain} plain`);
 });
 
 test('rows revealed by «Ещё» are hidden again after the project was collapsed and opened', (t) => {

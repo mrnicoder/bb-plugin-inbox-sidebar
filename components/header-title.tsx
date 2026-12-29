@@ -1,6 +1,6 @@
 import { useLayoutEffect, useState } from "react";
 import { Plus } from "lucide-react";
-import { experimental_ProviderIcon as ProviderIcon, experimental_useProviders, experimental_useSidebarThreads, useBbNavigate, useSdk } from "@get-bb/plugin-sdk/app";
+import { experimental_ProviderIcon as ProviderIcon, experimental_useProviders, experimental_useSidebarThreads, useBbNavigate, useSdk, useSidebarSplitLayout } from "@get-bb/plugin-sdk/app";
 import type { ExperimentalThreadHeaderTitleProps } from "@get-bb/plugin-sdk/app";
 import { reportFailure } from "../hooks/thread-ops.ts";
 import { usePrefs } from "../hooks/usePrefs.ts";
@@ -18,7 +18,12 @@ const LIFECYCLES = ["active", "archived"] as const;
 export function HeaderTitle({ threadId, projectId }: ExperimentalThreadHeaderTitleProps) {
   const { prefs } = usePrefs();
   // A layout effect runs before the commits of CommandHost and the list: a thread that opens and turns read at once is not lost.
-  useLayoutEffect(() => keptStore.open(threadId), [threadId]);
+  // A split screen mounts one header per pane; only the focused pane's thread is the open one. Null: no split.
+  const split = useSidebarSplitLayout();
+  const focused = split === null || split.panes.some((pane) => pane.isFocused && pane.threadId === threadId);
+  useLayoutEffect(() => {
+    if (focused) keptStore.open(threadId);
+  }, [threadId, focused]);
   const t = useT();
   const data = experimental_useSidebarThreads({ experimental_lifecycles: LIFECYCLES });
   const project = data.projects.find((p) => p.id === projectId);

@@ -122,6 +122,7 @@ const pluginSdkApp = {
   useBbNavigate: () => navigate,
   useSdk: () => sdk,
   useSettings: () => ({ values: useStore(settings), isLoading: false }),
+  useSidebarSplitLayout: () => null,
   useSidebarThreadDraftIds: () => drafts,
 };
 

@@ -40,7 +40,7 @@ export function keptThread(memory: KeptMemory, states: States, activeThreadId: s
 
 /**
  * The memory after these states were shown, or after another thread opened over them: one rule for both.
- * `keptThread` answers the same before and after, so a commit needs no render.
+ * For the same `activeThreadId`, `keptThread` answers the same before and after, so a commit needs no render of its caller.
  */
 export function advanceMemory(memory: KeptMemory, states: States, activeThreadId: string | null): KeptMemory {
   const openId = activeThreadId ?? memory.openId;
@@ -63,7 +63,7 @@ export function advanceMemory(memory: KeptMemory, states: States, activeThreadId
 
 export interface KeptStore {
   kept: (states: States, activeThreadId: string | null) => KeptThread | null;
-  /** Silent: see `advanceMemory`. */
+  /** Silent, see `advanceMemory`, unless it opens another thread: a caller that does not know the open one shows the old kept one. */
   commit: (states: States, activeThreadId: string | null) => void;
   /** Another thread is on the screen, reported without its state: the header is there when the list is not. */
   open: (id: string) => void;
@@ -73,7 +73,7 @@ export interface KeptStore {
   /** Undo of `close`. */
   reopen: (id: string) => void;
   subscribe: (listener: () => void) => () => void;
-  /** Moves on `open`, `close` and `reopen`, never on a commit. */
+  /** Moves on `open`, `close`, `reopen` and a commit that opens another thread. */
   version: () => number;
 }
 
@@ -92,7 +92,9 @@ export function createKeptStore(): KeptStore {
     kept: (states, activeThreadId) => keptThread(memory, states, activeThreadId),
     commit(states, activeThreadId) {
       lastStates = states;
-      memory = advanceMemory(memory, states, activeThreadId);
+      const next = advanceMemory(memory, states, activeThreadId);
+      if (next.openId === memory.openId) memory = next;
+      else announce(next);
     },
     open: (id) => announce(advanceMemory(memory, lastStates, id)),
     remembered: (id) => rememberedState(memory, id),

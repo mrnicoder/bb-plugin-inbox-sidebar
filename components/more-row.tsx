@@ -2,6 +2,7 @@ import { useState } from "react";
 import { cn } from "@/lib/utils";
 import { useLimits } from "../hooks/useLimits.ts";
 import { useT } from "../hooks/useT.ts";
+import type { ShowCapped } from "../lib/model.ts";
 
 const moreButton = cn("py-1 text-left text-xs text-sidebar-foreground/70 hover:text-sidebar-foreground", "max-sm:py-1.5");
 
@@ -26,14 +27,15 @@ export function MoreRow({ left, expanded, onMore, onCollapse }: { left: number; 
 }
 
 /**
- * The first `cap` items plus `extra` revealed ones, then the items past them that `keep` names. `left` counts the rest.
+ * The first `cap` items plus `extra` revealed ones, then the items past them that `keep` names. `left` counts the rest,
+ * `end` is the index of the first row that only `keep` shows.
  * A kept item does not use up `extra`: it was on the screen already, so a click on «Ещё» would show nothing new.
  */
-export function cappedRows<T>(items: readonly T[], cap: number, extra: number, keep: (item: T) => boolean = () => false): { rows: T[]; left: number } {
+export function cappedRows<T>(items: readonly T[], cap: number, extra: number, keep: (item: T) => boolean = () => false): { rows: T[]; left: number; end: number } {
   let end = cap;
   for (let room = extra; room > 0 && end < items.length; end += 1) if (!keep(items[end] as T)) room -= 1;
   const rows = [...items.slice(0, end), ...items.slice(end).filter(keep)];
-  return { rows, left: items.length - rows.length };
+  return { rows, left: items.length - rows.length, end };
 }
 
 /** A list capped at `visible` (default `sectionVisible`) rows, with or without a filter: «Ещё N» reveals the rest `moreStep` rows at a time. */
@@ -44,8 +46,8 @@ export function CappedRows<T>({
   keep,
 }: {
   items: readonly T[];
-  /** `shown`: every row on the screen, in order. */
-  render: (item: T, index: number, shown: readonly T[]) => React.ReactNode;
+  /** `show`: what this list, as far as «Ещё» has opened it, would show of other items or of the same ones in another order. */
+  render: (item: T, show: ShowCapped<T>) => React.ReactNode;
   visible?: number;
   /** An item that shows even past the cap: right after it, until «Ещё» reaches its own place. */
   keep?: (item: T) => boolean;
@@ -53,10 +55,11 @@ export function CappedRows<T>({
   const { sectionVisible, moreStep } = useLimits();
   // Rows revealed on top of the initial cap, so a changed setting moves the cap without a reset.
   const [extra, setExtra] = useState(0);
-  const { rows, left } = cappedRows(items, visible ?? sectionVisible, extra, keep);
+  const show = (list: readonly T[], cap: number) => cappedRows(list, cap, extra, keep);
+  const { rows, left } = show(items, visible ?? sectionVisible);
   return (
     <div className="flex flex-col gap-0.5">
-      {rows.map(render)}
+      {rows.map((item) => render(item, show))}
       <MoreRow
         left={left}
         expanded={extra > 0}

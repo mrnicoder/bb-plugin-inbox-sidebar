@@ -474,10 +474,12 @@ test('canClose: a postponed thread closes only when it neither works nor waits f
   assert.equal(closable({}), true);
 });
 
-/** A drop as project-group.tsx does it. `shown`: the displayed rows, by default the ones before «Ещё N». */
-async function drop(section, p, id, target, side, shown = section.rows) {
+/** A drop as project-group.tsx does it. `extra`: how many rows «Ещё» revealed. */
+async function drop(section, p, id, target, side, extra = 0) {
+  const { load } = await import('./helpers/render.mjs');
+  const { cappedRows } = await load('components/more-row.tsx');
   const { dropBefore } = await import('../lib/model.ts');
-  return moveThread(p, section.project.id, section.rootIds, id, dropBefore(section, shown, new Set(), id, target, side));
+  return moveThread(p, section.project.id, section.rootIds, id, dropBefore(section, (items, cap) => cappedRows(items, cap, extra), new Set(), id, target, side));
 }
 
 /** t0..t7, newest first; t7 is unread, so it is lifted above the hidden t2..t6. */
@@ -511,7 +513,7 @@ test('drag: a drop that leaves the thread where it is changes nothing', async ()
   assert.deepEqual(shownRows(section), ['t0', 't7']);
   // t1 from the opened tail onto t7: the row above t7 is t0, and t1 already follows it.
   const p = prefs();
-  assert.equal(await drop(section, p, 't1', 't7', 'before'), p);
+  assert.equal(await drop(section, p, 't1', 't7', 'before', 1), p);
 });
 
 test('drag: below a lifted row a quiet thread stays in view, a waiting one lands right after it', async () => {
@@ -532,8 +534,7 @@ test('drag: between two lifted rows a quiet thread still stays in view', async (
 test('drag: a row revealed by «Ещё» under a lifted one takes the thread right before or after itself', async () => {
   const threads = eight();
   const section = project(threads, prefs());
-  const shown = [...section.rows, ...section.hidden];
-  const order = async (side) => (await drop(section, prefs(), 't0', 't3', side, shown)).threadOrder.p1;
+  const order = async (side) => (await drop(section, prefs(), 't0', 't3', side, 5)).threadOrder.p1;
   assert.deepEqual(await order('before'), ['t1', 't2', 't0', 't3', 't4', 't5', 't6', 't7']);
   assert.deepEqual(await order('after'), ['t1', 't2', 't3', 't0', 't4', 't5', 't6', 't7']);
 });
