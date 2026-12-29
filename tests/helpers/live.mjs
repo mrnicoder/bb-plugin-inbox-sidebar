@@ -100,6 +100,14 @@ export function live(component, props) {
     type(name, value) {
       act(() => handlers(container.querySelector(`input[aria-label="${name}"]`)).onChange(event({ target: { value } })));
     },
+    /** Presses Enter in the field with this accessible name; true when the field gives the focus away (on a phone the keyboard closes). */
+    enter(name) {
+      const field = container.querySelector(`input[aria-label="${name}"]`);
+      let left = false;
+      const blur = () => { left = true; handlers(field).onBlur?.(event()); };
+      act(() => handlers(field).onKeyDown(event({ key: 'Enter', currentTarget: { blur } })));
+      return left;
+    },
     /** Picks an option of the <select> with this accessible name. */
     select(name, value) {
       act(() => handlers(container.querySelector(`select[aria-label="${name}"]`)).onChange(event({ target: { value } })));

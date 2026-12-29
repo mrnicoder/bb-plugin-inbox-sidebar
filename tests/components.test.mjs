@@ -466,6 +466,16 @@ test('settings, − and +: quick clicks count up from the number on screen and s
   assert.match(page.attributes('button', 'Тредов в открытом проекте: меньше'), /disabled/);
 });
 
+test('settings, number fields: the phone keyboard shows «Done», not «Next», which jumps to the icon search far below', (t) => {
+  const page = settingsPage(t);
+  for (const label of ['Тредов в открытом проекте', 'Строк в разделе', 'Строк в «Недавних»', 'Шаг «Ещё»']) {
+    assert.match(page.attributes('input', label), /enterkeyhint="done"/i, label);
+  }
+  page.type('Шаг «Ещё»', '25');
+  assert.equal(page.enter('Шаг «Ещё»'), true); // the keyboard closes
+  assert.deepEqual(page.state.saved, [{ moreStep: 25 }]); // saved once
+});
+
 test('settings, provider icons: a pick from the catalog is stored, «Авто» clears it, «Сбросить всё» clears all', (t) => {
   sdk.providers = [{ id: 'codex', displayName: 'Codex' }, { id: 'mystery', displayName: 'Mystery' }];
   const page = settingsPage(t);

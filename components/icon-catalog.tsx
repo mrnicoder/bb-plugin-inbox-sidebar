@@ -37,7 +37,7 @@ export function IconCatalog({ picked, onPick, className }: {
           const content = (
             <>
               <CatalogIcon icon={PROVIDER_ICON_VARIANTS.get(id) as ProviderIconChoice} label={id} className="size-5" />
-              <span className="min-w-0 truncate">{id}</span>
+              <span className="min-w-0 break-words">{id}</span>
             </>
           );
           return onPick === undefined ? (

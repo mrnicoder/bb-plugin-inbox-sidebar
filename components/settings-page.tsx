@@ -189,12 +189,13 @@ export function SettingsPage() {
           className="w-14 shrink-0 px-1 text-center"
           type="text"
           inputMode="numeric"
+          enterKeyHint="done"
           aria-label={labels[key].label}
           value={drafts[key] ?? String(limits[key])}
           onChange={(event) => setDrafts((d) => ({ ...d, [key]: event.target.value }))}
           onBlur={() => commit(key)}
           onKeyDown={(event) => {
-            if (event.key === "Enter") commit(key);
+            if (event.key === "Enter") event.currentTarget.blur(); // `onBlur` saves; the phone keyboard closes
           }}
         />
         <StepButton label={t.settingsIncrease(labels[key].label)} icon={Plus} disabled={shownNumber(key) >= max} onClick={() => step(key, 1)} />
@@ -344,7 +345,7 @@ export function SettingsPage() {
                     </span>
                     <span aria-hidden="true" className="text-muted-foreground">→</span>
                     <ColoredProviderIcon provider={provider} picked={picked} className="size-5" />
-                    <span className="min-w-0 flex-1 truncate">{provider.displayName}</span>
+                    <span className="min-w-0 flex-1 break-words">{provider.displayName}</span>
                     {tag === null ? null : <span className={cn("shrink-0", hintText)}>{tag}</span>}
                     <button
                       type="button"
