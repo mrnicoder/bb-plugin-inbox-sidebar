@@ -247,6 +247,42 @@ export function isApiProvider(provider: ProviderLike, key: ProviderIconKey | nul
   return API_MODE_PATTERN.test(idAndName);
 }
 
+/** What to draw for a provider: the catalog entry and whether it carries the `API` badge. */
+export interface ProviderIconChoice {
+  key: ProviderIconKey;
+  api: boolean;
+}
+
+/**
+ * Every icon of the catalog by id. A brand with both a subscription and an API connection has two: `<key>` and `<key>-api`.
+ * Claude's API variant is an entry of its own.
+ */
+export const PROVIDER_ICON_VARIANTS: ReadonlyMap<string, ProviderIconChoice> = new Map(
+  (Object.keys(PROVIDER_ICON_ENTRIES) as ProviderIconKey[]).flatMap((key): [string, ProviderIconChoice][] => {
+    if (key === "claude-api") return [[key, { key, api: true }]];
+    const base: [string, ProviderIconChoice] = [key, { key, api: false }];
+    return key === "claude" || API_BADGE_COLORS[key] === undefined ? [base] : [base, [`${key}-api`, { key, api: true }]];
+  }),
+);
+
+/** The icon the user picked for the provider (`picked` is an id from PROVIDER_ICON_VARIANTS), else the automatic one; null = bb's own icon. */
+export function providerIcon(provider: ProviderLike, picked?: string): ProviderIconChoice | null {
+  const manual = picked === undefined ? undefined : PROVIDER_ICON_VARIANTS.get(picked);
+  if (manual !== undefined) return manual;
+  const key = resolveProviderIconKey(provider);
+  return key === null ? null : { key, api: isApiProvider(provider, key) };
+}
+
+/** Catalog ids for a search text: part of the id («hugging face», «api») or another name of the brand («codex», «glm»). */
+export function searchProviderIcons(query: string): string[] {
+  const text = query.toLowerCase().replace(/[^a-z0-9]/g, "");
+  const ids = [...PROVIDER_ICON_VARIANTS.keys()];
+  if (query.trim() === "") return ids;
+  if (text === "") return [];
+  const brand = resolveProviderIconKey({ id: query.trim() });
+  return ids.filter((id) => id.replace("-", "").includes(text) || PROVIDER_ICON_VARIANTS.get(id)?.key === brand);
+}
+
 /** Namespaces internal SVG IDs so multiple headers/split panes never collide on url(#...). */
 export function namespaceSvgIds(entry: ProviderIconEntry, prefix: string): string {
   if (entry.ids === undefined || entry.ids.length === 0) return entry.body;
@@ -339,15 +375,15 @@ function iconCssBlock(selectors: readonly string[], url: string): string {
  * and top filter bar) with the matching official icons. Elements inside `[data-bbs-raw-provider-icon]`
  * stay untouched so Settings can show the true Before → After comparison.
  */
-export function buildProviderIconsCss(providers: readonly CssProviderLike[]): string {
+export function buildProviderIconsCss(providers: readonly CssProviderLike[], picked: Readonly<Record<string, string>> = {}): string {
   const rules: string[] = [];
   // «Grok » also starts the label of a «Grok Build» account: the longer name comes later and wins.
   const byName = [...providers].sort((a, b) => (a.displayName ?? "").length - (b.displayName ?? "").length);
   for (const provider of byName) {
-    const key = resolveProviderIconKey(provider);
-    if (key === null) continue;
+    const icon = providerIcon(provider, picked[provider.id]);
+    if (icon === null) continue;
+    const { key, api: withApi } = icon;
     const entry: ProviderIconEntry = PROVIDER_ICON_ENTRIES[key];
-    const withApi = entry.badgeText !== undefined || isApiProvider(provider, key);
     const fragments = providerLogoFragments(provider).map(escapeCssAttr);
     const lightUrl = providerIconDataUrl(key, "light", withApi);
     rules.push(iconCssBlock(fragments, lightUrl));

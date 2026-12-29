@@ -1,9 +1,9 @@
 import { useSettings } from "@get-bb/plugin-sdk/app";
-import { LIMIT_DEFAULTS, SECTION_IDS, sectionCollapsed } from "../lib/model.ts";
-import type { LimitKey, SectionId } from "../lib/model.ts";
+import { HIGHLIGHT_STRENGTHS, LIMIT_DEFAULTS, SECTION_IDS, sectionCollapsed } from "../lib/model.ts";
+import type { HighlightStrength, LimitKey, SectionId } from "../lib/model.ts";
 
-/** The list limits, the current-project, open-thread and provider-icon switches and the per-section «collapsed by default» flags from plugin settings; the defaults while settings load. */
-export function useLimits(): Record<LimitKey, number> & { highlightCurrentProject: boolean; highlightCurrentThread: boolean; coloredProviderIcons: boolean; collapsed: Record<SectionId, boolean> } {
+/** The list limits, the current-project, open-thread and provider-icon switches, the highlight strength and the per-section «collapsed by default» flags from plugin settings; the defaults while settings load. */
+export function useLimits(): Record<LimitKey, number> & { highlightCurrentProject: boolean; highlightCurrentThread: boolean; highlightStrength: HighlightStrength; coloredProviderIcons: boolean; collapsed: Record<SectionId, boolean> } {
   const { values } = useSettings();
   const read = (key: LimitKey): number => {
     const value = values?.[key];
@@ -16,6 +16,7 @@ export function useLimits(): Record<LimitKey, number> & { highlightCurrentProjec
     recentVisible: read("recentVisible"),
     highlightCurrentProject: values?.highlightCurrentProject !== false,
     highlightCurrentThread: values?.highlightCurrentThread !== false,
+    highlightStrength: HIGHLIGHT_STRENGTHS.find((value) => value === values?.highlightStrength) ?? "normal",
     coloredProviderIcons: values?.coloredProviderIcons !== false,
     collapsed: Object.fromEntries(SECTION_IDS.map((id) => [id, sectionCollapsed(values, id)])) as Record<SectionId, boolean>,
   };

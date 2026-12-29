@@ -32,6 +32,9 @@ export const SECTION_TITLE_KEYS = {
   projects: "sectionProjects",
   hidden: "sectionHidden",
 } as const satisfies Record<SectionId, keyof Dict>;
+/** How strong the project and thread highlight is; «normal» is the tint of styles.tsx as is. */
+export const HIGHLIGHT_STRENGTHS = ["soft", "normal", "strong"] as const;
+export type HighlightStrength = (typeof HIGHLIGHT_STRENGTHS)[number];
 export const collapsedKey = (id: SectionId): CollapsedKey => `${id}Collapsed`;
 /** Whether a section starts collapsed: the stored setting when it is a boolean, else the default. */
 export function sectionCollapsed(values: Readonly<Record<string, unknown>> | null | undefined, id: SectionId): boolean {
@@ -111,6 +114,12 @@ export interface SidebarPrefs {
   projectOrder: string[];
   /** projectId -> manual order of its root threads. */
   threadOrder: Record<string, string[]>;
+  /** Manual order of the list's sections; empty = the default one. */
+  sectionOrder: string[];
+  /** Sections the user took off the list. */
+  hiddenSections: string[];
+  /** providerId -> icon the user picked, an id from PROVIDER_ICON_VARIANTS; absent = automatic. */
+  providerIcons: Record<string, string>;
 }
 
 export const DEFAULT_PREFS: SidebarPrefs = {
@@ -122,7 +131,32 @@ export const DEFAULT_PREFS: SidebarPrefs = {
   projectStyle: {},
   projectOrder: [],
   threadOrder: {},
+  sectionOrder: [],
+  hiddenSections: [],
+  providerIcons: {},
 };
+
+/** All sections in the user's order; sections the order does not name follow in the default order. */
+export function orderedSections(prefs: Pick<SidebarPrefs, "sectionOrder">): SectionId[] {
+  const named = prefs.sectionOrder.filter((id): id is SectionId => (SECTION_IDS as readonly string[]).includes(id));
+  return [...new Set([...named, ...SECTION_IDS])];
+}
+
+/** The sections the list shows, top to bottom. */
+export function visibleSections(prefs: Pick<SidebarPrefs, "sectionOrder" | "hiddenSections">): SectionId[] {
+  return orderedSections(prefs).filter((id) => !prefs.hiddenSections.includes(id));
+}
+
+/** Swaps a section with its neighbour above (-1) or below (1); at the edge nothing changes. */
+export function moveSection(prefs: SidebarPrefs, id: SectionId, step: -1 | 1): SidebarPrefs {
+  const order = orderedSections(prefs);
+  const from = order.indexOf(id);
+  const neighbour = order[from + step];
+  if (neighbour === undefined) return prefs;
+  order[from + step] = id;
+  order[from] = neighbour;
+  return { ...prefs, sectionOrder: order };
+}
 
 /** Running and not waiting for the user: a pending question lives inside a running turn. */
 function isWorking(thread: ThreadLike): boolean {
@@ -679,6 +713,15 @@ export function toggleExpanded(prefs: SidebarPrefs, projectId: string): SidebarP
   return { ...prefs, expanded: toggled(prefs.expanded, projectId) };
 }
 
+export function toggleSection(prefs: SidebarPrefs, id: SectionId): SidebarPrefs {
+  return { ...prefs, hiddenSections: toggled(prefs.hiddenSections, id) };
+}
+
+/** Sets the icon of a provider; undefined = back to automatic. */
+export function setProviderIcon(prefs: SidebarPrefs, providerId: string, icon: string | undefined): SidebarPrefs {
+  return { ...prefs, providerIcons: withKey(prefs.providerIcons, providerId, icon) };
+}
+
 /** Sets or, with an empty style, clears a project's icon and colour. */
 export function setProjectStyle(
   prefs: SidebarPrefs,
@@ -698,19 +741,20 @@ export function setProjectStyle(
 // ---- Prefs operations: the client sends what changed, the server applies it to the stored copy. ----
 
 /** Fields stored as dictionaries; an op sets or (no `value`) deletes one key. */
-export type DictField = "postponed" | "closed" | "projectStyle" | "threadOrder";
+export type DictField = "postponed" | "closed" | "projectStyle" | "threadOrder" | "providerIcons";
 /** Fields stored as string lists; an op replaces the whole list (two devices editing one list lose one edit: accepted). */
-export type ListField = "pinned" | "hiddenProjects" | "expanded" | "projectOrder";
+export type ListField = "pinned" | "hiddenProjects" | "expanded" | "projectOrder" | "sectionOrder" | "hiddenSections";
 
 export type PrefsOp =
   | { field: "postponed"; key: string; value?: Postponed }
   | { field: "closed"; key: string; value?: number }
   | { field: "projectStyle"; key: string; value?: ProjectStyle }
   | { field: "threadOrder"; key: string; value?: string[] }
+  | { field: "providerIcons"; key: string; value?: string }
   | { field: ListField; value: string[] };
 
-const DICT_FIELDS: readonly DictField[] = ["postponed", "closed", "projectStyle", "threadOrder"];
-const LIST_FIELDS: readonly ListField[] = ["pinned", "hiddenProjects", "expanded", "projectOrder"];
+const DICT_FIELDS: readonly DictField[] = ["postponed", "closed", "projectStyle", "threadOrder", "providerIcons"];
+const LIST_FIELDS: readonly ListField[] = ["pinned", "hiddenProjects", "expanded", "projectOrder", "sectionOrder", "hiddenSections"];
 
 function own<T>(record: Record<string, T>, key: string): T | undefined {
   return Object.hasOwn(record, key) ? record[key] : undefined;
@@ -765,6 +809,8 @@ function applyOp(prefs: SidebarPrefs, op: PrefsOp): SidebarPrefs {
       return { ...prefs, projectStyle: withKey(prefs.projectStyle, op.key, op.value) };
     case "threadOrder":
       return { ...prefs, threadOrder: withKey(prefs.threadOrder, op.key, op.value) };
+    case "providerIcons":
+      return { ...prefs, providerIcons: withKey(prefs.providerIcons, op.key, op.value) };
     default:
       return { ...prefs, [op.field]: [...op.value] };
   }

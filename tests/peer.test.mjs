@@ -90,6 +90,30 @@ test('a change goes only to the laptop that owns it', () => {
   assert.deepEqual(opsToPeer([{ field: 'pinned', value: [PEER_PERSONAL] }]), [{ field: 'pinned', value: ['proj_personal'] }]);
 });
 
+test('section order, hidden sections and provider icons stay on the laptop they were set on', () => {
+  const local = { ...DEFAULT_PREFS, sectionOrder: ['projects'] };
+  const peer = snapshot({ prefs: { ...DEFAULT_PREFS, sectionOrder: ['recent'], hiddenSections: ['servers'], providerIcons: { codex: 'grok' } } });
+  const before = mergePrefs(local, peer.prefs);
+  assert.deepEqual([before.sectionOrder, before.hiddenSections, before.providerIcons], [['projects'], [], {}]);
+  const after = { ...before, sectionOrder: [], hiddenSections: ['drafts'], providerIcons: { codex: 'openai-api' } };
+  const split = splitOps(diffPrefs(before, after), peerIds(peer), local, peer.prefs);
+  assert.deepEqual(split.peer, []);
+  const { sectionOrder, hiddenSections, providerIcons } = applyOps(local, split.local);
+  assert.deepEqual([sectionOrder, hiddenSections, providerIcons], [[], ['drafts'], { codex: 'openai-api' }]);
+});
+
+test('a peer copy saved by an older version gets the fields it lacks', async () => {
+  const { sectionOrder: _a, hiddenSections: _b, providerIcons: _c, ...old } = DEFAULT_PREFS;
+  const kv = new Map();
+  const first = boot({}, kv);
+  await first.peer.configure(config);
+  await first.peer.refresh();
+  const key = [...kv.keys()].find((name) => kv.get(name)?.threads !== undefined);
+  kv.set(key, { ...kv.get(key), prefs: { ...old, pinned: ['p-air'] } });
+  const saved = await boot({}, kv).peer.get();
+  assert.deepEqual(saved.prefs, { ...DEFAULT_PREFS, pinned: ['p-air'] });
+});
+
 function boot(answers = {}, kv = new Map()) {
   const w = { calls: [], invalidated: 0, now: 1_000_000, fail: false, kv, threads: [raw('t1')], prefs: answers.prefs ?? DEFAULT_PREFS };
   const held = [];

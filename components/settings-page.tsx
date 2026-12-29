@@ -1,21 +1,34 @@
-import { useState } from "react";
+import { Fragment, useEffect, useState } from "react";
+import { ChevronDown, ChevronUp, Minus, Plus } from "lucide-react";
+import type { LucideIcon } from "lucide-react";
 import { experimental_ProviderIcon as ProviderIcon, experimental_useProviders, experimental_useRpcMutation, useSettings } from "@get-bb/plugin-sdk/app";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import { useLimits } from "../hooks/useLimits.ts";
+import { usePrefs } from "../hooks/usePrefs.ts";
 import { useT } from "../hooks/useT.ts";
 import { limitSchema, rpcContract } from "../lib/contract.ts";
 import { LANGUAGE_SETTINGS } from "../lib/i18n.ts";
-import { LIMIT_DEFAULTS, LIMIT_RANGES, SECTION_COLLAPSED_DEFAULTS, SECTION_IDS, SECTION_TITLE_KEYS, collapsedKey } from "../lib/model.ts";
-import type { CollapsedKey, LimitKey, SectionId } from "../lib/model.ts";
+import {
+  DEFAULT_PREFS, HIGHLIGHT_STRENGTHS, LIMIT_DEFAULTS, LIMIT_RANGES, SECTION_COLLAPSED_DEFAULTS, SECTION_IDS, SECTION_TITLE_KEYS,
+  collapsedKey, moveSection, orderedSections, setProviderIcon, toggleSection,
+} from "../lib/model.ts";
+import type { CollapsedKey, HighlightStrength, LimitKey } from "../lib/model.ts";
 import type { ProviderIconEntry } from "../lib/provider-icons.ts";
-import { PROVIDER_ICON_ENTRIES, PROVIDER_ICON_KEYS, isApiProvider, resolveProviderIconKey } from "../lib/provider-icons.ts";
+import { PROVIDER_ICON_ENTRIES, PROVIDER_ICON_VARIANTS, providerIcon } from "../lib/provider-icons.ts";
+import { HighlightPreview } from "./highlight-preview.tsx";
+import { IconCatalog } from "./icon-catalog.tsx";
 import { ColoredProviderIcon } from "./provider-icon.tsx";
 
 const LIMIT_KEYS = ["projectVisible", "sectionVisible", "recentVisible", "moreStep"] as const satisfies readonly LimitKey[];
 
 type FlagKey = CollapsedKey | "highlightCurrentProject" | "highlightCurrentThread" | "coloredProviderIcons";
 
+type SettingKey = LimitKey | "language" | "highlightStrength" | FlagKey;
+
+const selectClass = "h-9 shrink-0 rounded-md border border-input bg-transparent px-2 text-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring max-md:pointer-coarse:h-11";
+/** A finger needs 44 px. */
+const fingerSize = "size-9 shrink-0 max-md:pointer-coarse:size-11";
 const resetButton = "shrink-0 text-xs text-muted-foreground hover:text-foreground disabled:hidden";
 const hintText = "text-xs text-muted-foreground";
 
@@ -57,18 +70,37 @@ function Field({ label, hint, children, onReset, canReset, resetLabel, error }: 
   );
 }
 
+function StepButton({ label, icon: Icon, disabled, onClick }: { label: string; icon: LucideIcon; disabled: boolean; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      disabled={disabled}
+      onClick={onClick}
+      className={cn("flex items-center justify-center rounded-md border border-input hover:bg-accent disabled:opacity-40", fingerSize)}
+    >
+      <Icon className="size-4" aria-hidden="true" />
+    </button>
+  );
+}
+
 /** Plugin settings page (bb navigation rail). Writes go through the `settings_set` RPC; `useSettings()` brings the result back. */
 export function SettingsPage() {
   const t = useT();
   const limits = useLimits();
   const { values } = useSettings();
+  const { prefs: stored, error: prefsError, update } = usePrefs();
+  // Until the first load: the defaults; `update` does nothing then.
+  const prefs = stored ?? DEFAULT_PREFS;
   const { providers } = experimental_useProviders();
   const mutation = experimental_useRpcMutation({ contract: rpcContract, method: "settings_set" });
   // Text being typed per field; absent = show the stored value.
   const [drafts, setDrafts] = useState<Partial<Record<LimitKey, string>>>({});
-  const [errors, setErrors] = useState<Partial<Record<LimitKey | "language" | FlagKey, string>>>({});
+  const [errors, setErrors] = useState<Partial<Record<SettingKey, string>>>({});
+  /** The provider whose icon is being picked. */
+  const [picking, setPicking] = useState<string | null>(null);
 
-  const save = async (key: LimitKey | "language" | FlagKey, patch: Parameters<typeof mutation.mutate>[0], done?: () => void) => {
+  const save = async (key: SettingKey, patch: Parameters<typeof mutation.mutate>[0], done?: () => void) => {
     try {
       await mutation.mutate(patch);
       setErrors((e) => ({ ...e, [key]: undefined }));
@@ -79,12 +111,17 @@ export function SettingsPage() {
   };
   const clearDraft = (key: LimitKey) => setDrafts(({ [key]: _gone, ...rest }) => rest);
 
+  // The stored value reaches the page after the answer of `settings_set`: a draft stays on screen until then.
+  useEffect(() => {
+    setDrafts((d) => Object.fromEntries(Object.entries(d).filter(([key, text]) => text !== String(limits[key as LimitKey]))));
+  }, [values]);
+
+  const parseDraft = (key: LimitKey, text: string) => limitSchema(key).safeParse(text.trim() === "" ? Number.NaN : Number(text));
   const commit = (key: LimitKey) => {
     const text = drafts[key];
     if (text === undefined) return;
     const { min, max } = LIMIT_RANGES[key];
-    const number = text.trim() === "" ? Number.NaN : Number(text);
-    const parsed = limitSchema(key).safeParse(number);
+    const parsed = parseDraft(key, text);
     if (!parsed.success) {
       setErrors((e) => ({ ...e, [key]: t.settingsInvalid(min, max) }));
       return;
@@ -94,7 +131,18 @@ export function SettingsPage() {
       clearDraft(key);
       return;
     }
-    void save(key, { [key]: parsed.data }, () => clearDraft(key));
+    setDrafts((d) => ({ ...d, [key]: String(parsed.data) }));
+    void save(key, { [key]: parsed.data });
+  };
+  /** The number on screen; the stored one while the text is not a valid number. */
+  const shownNumber = (key: LimitKey): number => {
+    const parsed = parseDraft(key, drafts[key] ?? "");
+    return parsed.success ? parsed.data : limits[key];
+  };
+  const step = (key: LimitKey, by: -1 | 1) => {
+    const next = shownNumber(key) + by;
+    setDrafts((d) => ({ ...d, [key]: String(next) }));
+    void save(key, { [key]: next });
   };
 
   const labels: Record<LimitKey, { label: string; hint: string }> = {
@@ -104,18 +152,25 @@ export function SettingsPage() {
     moreStep: { label: t.settingsMoreStep, hint: t.settingsMoreStepHint },
   };
   const language = typeof values?.language === "string" ? values.language : "auto";
-  const sectionChanged = (id: SectionId) => limits.collapsed[id] !== SECTION_COLLAPSED_DEFAULTS[id];
-  const anyChanged = SECTION_IDS.some(sectionChanged) || LIMIT_KEYS.some((key) => limits[key] !== LIMIT_DEFAULTS[key]) || !limits.highlightCurrentProject || !limits.highlightCurrentThread || !limits.coloredProviderIcons || language !== "auto";
-  const matchedProviders = providers.flatMap((provider) => {
-    const key = resolveProviderIconKey(provider);
-    if (key === null) return [];
-    const entry: ProviderIconEntry = PROVIDER_ICON_ENTRIES[key];
-    return [{
-      provider,
-      isApi: entry.badgeText !== undefined || isApiProvider(provider, key),
-      isAdaptive: entry.fill === "currentColor",
-    }];
-  });
+  const sections = orderedSections(prefs);
+  const collapsedReset = Object.fromEntries(SECTION_IDS.map((id) => [collapsedKey(id), null]));
+  const sectionsChanged =
+    prefs.hiddenSections.length > 0 || SECTION_IDS.some((id, index) => sections[index] !== id || limits.collapsed[id] !== SECTION_COLLAPSED_DEFAULTS[id]);
+  const resetSections = () => update((p) => ({ ...p, sectionOrder: [], hiddenSections: [] }));
+  const anyChanged = sectionsChanged || Object.keys(prefs.providerIcons).length > 0 || limits.highlightStrength !== "normal" || LIMIT_KEYS.some((key) => limits[key] !== LIMIT_DEFAULTS[key]) || !limits.highlightCurrentProject || !limits.highlightCurrentThread || !limits.coloredProviderIcons || language !== "auto";
+  const providerTag = (provider: (typeof providers)[number]): string | null => {
+    if (prefs.providerIcons[provider.id] !== undefined) return t.settingsProviderIconsManualTag;
+    const icon = providerIcon(provider);
+    if (icon === null) return null;
+    if (icon.api) return t.settingsProviderIconsApiTag;
+    const entry: ProviderIconEntry = PROVIDER_ICON_ENTRIES[icon.key];
+    return entry.fill === "currentColor" ? t.settingsProviderIconsAdaptiveTag : null;
+  };
+  const prefsAlert = prefsError === null ? null : (
+    <span role="alert" className="text-xs text-destructive">
+      {prefsError}
+    </span>
+  );
 
   const limitField = (key: LimitKey) => {
     const { min, max } = LIMIT_RANGES[key];
@@ -129,8 +184,9 @@ export function SettingsPage() {
         onReset={() => void save(key, { [key]: null }, () => clearDraft(key))}
         error={errors[key] ?? null}
       >
+        <StepButton label={t.settingsDecrease(labels[key].label)} icon={Minus} disabled={shownNumber(key) <= min} onClick={() => step(key, -1)} />
         <Input
-          className="w-16 shrink-0 text-right"
+          className="w-14 shrink-0 px-1 text-center"
           type="text"
           inputMode="numeric"
           aria-label={labels[key].label}
@@ -141,6 +197,7 @@ export function SettingsPage() {
             if (event.key === "Enter") commit(key);
           }}
         />
+        <StepButton label={t.settingsIncrease(labels[key].label)} icon={Plus} disabled={shownNumber(key) >= max} onClick={() => step(key, 1)} />
       </Field>
     );
   };
@@ -187,7 +244,7 @@ export function SettingsPage() {
             >
               <select
                 aria-label={t.settingsLanguage}
-                className="h-9 shrink-0 rounded-md border border-input bg-transparent px-2 text-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                className={selectClass}
                 value={language}
                 onChange={(event) => void save("language", { language: event.target.value })}
               >
@@ -200,54 +257,137 @@ export function SettingsPage() {
             </Field>
             {flagRow("highlightCurrentProject", t.settingsHighlightProject, limits.highlightCurrentProject, !limits.highlightCurrentProject, t.settingsHighlightProjectHint)}
             {flagRow("highlightCurrentThread", t.settingsHighlightThread, limits.highlightCurrentThread, !limits.highlightCurrentThread, t.settingsHighlightThreadHint)}
+            <Field
+              label={t.settingsHighlightStrength}
+              hint={t.settingsHighlightStrengthHint}
+              canReset={limits.highlightStrength !== "normal"}
+              resetLabel={t.settingsReset}
+              onReset={() => void save("highlightStrength", { highlightStrength: null })}
+              error={errors.highlightStrength ?? null}
+            >
+              <select
+                aria-label={t.settingsHighlightStrength}
+                className={selectClass}
+                value={limits.highlightStrength}
+                onChange={(event) => void save("highlightStrength", { highlightStrength: event.target.value as HighlightStrength })}
+              >
+                {HIGHLIGHT_STRENGTHS.map((value) => (
+                  <option key={value} value={value}>
+                    {t.settingsStrength(value)}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <HighlightPreview />
           </Group>
           <Group title={t.settingsListsGroup}>{LIMIT_KEYS.map(limitField)}</Group>
           <Group title={t.settingsSectionsGroup}>
-            <span className="text-sm">{t.settingsCollapsedByDefault}</span>
-            <div className="grid grid-cols-2 gap-x-4 gap-y-2">
-              {SECTION_IDS.map((id) => flagRow(collapsedKey(id), t[SECTION_TITLE_KEYS[id]], limits.collapsed[id], sectionChanged(id)))}
+            <div className="grid grid-cols-[minmax(0,1fr)_auto_auto_auto] items-center gap-x-2 gap-y-1">
+              <button
+                type="button"
+                className={cn(resetButton, "justify-self-start")}
+                disabled={!sectionsChanged}
+                onClick={() => {
+                  resetSections();
+                  void save(collapsedKey("waiting"), collapsedReset);
+                }}
+              >
+                {t.settingsReset}
+              </button>
+              <span className={cn("col-start-2", hintText)}>{t.settingsSectionShow}</span>
+              <span className={hintText}>{t.settingsSectionCollapsed}</span>
+              <span className={cn("text-center", hintText)}>{t.settingsSectionOrder}</span>
+              {sections.map((id, index) => {
+                const title = t[SECTION_TITLE_KEYS[id]];
+                const box = (label: string, checked: boolean, onChange: (checked: boolean) => void) => (
+                  <label className={cn("flex items-center justify-center justify-self-center", fingerSize)}>
+                    <input type="checkbox" className="size-4 accent-current" aria-label={label} checked={checked} onChange={(event) => onChange(event.target.checked)} />
+                  </label>
+                );
+                return (
+                  <Fragment key={id}>
+                    <span className="col-start-1 text-sm">{title}</span>
+                    {box(t.settingsSectionShowLabel(title), !prefs.hiddenSections.includes(id), () => update((p) => toggleSection(p, id)))}
+                    {box(t.settingsSectionCollapsedLabel(title), limits.collapsed[id], (checked) => void save(collapsedKey(id), { [collapsedKey(id)]: checked }))}
+                    <span className="flex gap-1">
+                      <StepButton label={t.settingsSectionUp(title)} icon={ChevronUp} disabled={index === 0} onClick={() => update((p) => moveSection(p, id, -1))} />
+                      <StepButton label={t.settingsSectionDown(title)} icon={ChevronDown} disabled={index === sections.length - 1} onClick={() => update((p) => moveSection(p, id, 1))} />
+                    </span>
+                    {errors[collapsedKey(id)] === undefined ? null : (
+                      <span role="alert" className="col-span-4 text-xs text-destructive">
+                        {errors[collapsedKey(id)]}
+                      </span>
+                    )}
+                  </Fragment>
+                );
+              })}
             </div>
-            <span className={hintText}>{t.settingsCollapsedByDefaultHint}</span>
+            <span className={hintText}>{t.settingsSectionsHint}</span>
+            {prefsAlert}
           </Group>
           <Group title={t.settingsProviderIconsGroup}>
             {flagRow("coloredProviderIcons", t.settingsProviderIcons, limits.coloredProviderIcons, !limits.coloredProviderIcons, t.settingsProviderIconsHint)}
-            <span className="text-sm">{t.settingsProviderIconsChanged}</span>
-            {matchedProviders.length === 0 ? (
+            <span className="text-sm">{t.settingsProviderIconsYours}</span>
+            {providers.length === 0 ? (
               <span className={hintText}>{t.settingsProviderIconsNone}</span>
             ) : (
               <div className="flex flex-col gap-1.5">
-                {matchedProviders.map(({ provider, isApi, isAdaptive }) => (
-                  <div key={provider.id} className="flex items-center gap-2 text-sm">
+                {providers.map((provider) => {
+                  const picked = prefs.providerIcons[provider.id];
+                  const tag = providerTag(provider);
+                  const open = picking === provider.id;
+                  return (
+                  <Fragment key={provider.id}>
+                  <div className="flex items-center gap-2 text-sm">
                     <span data-bbs-raw-provider-icon="" className="inline-flex shrink-0" title="bb">
                       <ProviderIcon providerKind="agent" provider={provider} className="size-5" aria-label={provider.displayName} />
                     </span>
                     <span aria-hidden="true" className="text-muted-foreground">→</span>
-                    <ColoredProviderIcon provider={provider} className="size-5" />
+                    <ColoredProviderIcon provider={provider} picked={picked} className="size-5" />
                     <span className="min-w-0 flex-1 truncate">{provider.displayName}</span>
-                    {isApi || isAdaptive ? (
-                      <span className={cn("shrink-0", hintText)}>{isApi ? t.settingsProviderIconsApiTag : t.settingsProviderIconsAdaptiveTag}</span>
-                    ) : null}
+                    {tag === null ? null : <span className={cn("shrink-0", hintText)}>{tag}</span>}
+                    <button
+                      type="button"
+                      aria-label={t.settingsProviderIconsPickFor(provider.displayName)}
+                      aria-expanded={open}
+                      onClick={() => setPicking(open ? null : provider.id)}
+                      className="h-8 shrink-0 rounded-md border border-input px-2 text-xs hover:bg-accent max-md:pointer-coarse:h-11"
+                    >
+                      {t.settingsProviderIconsPick}
+                    </button>
                   </div>
-                ))}
+                  {open ? (
+                    <div className="rounded-md border border-input p-2">
+                      <IconCatalog
+                        picked={picked}
+                        className="max-h-72 overflow-y-auto"
+                        onPick={(id) => {
+                          update((p) => setProviderIcon(p, provider.id, id));
+                          setPicking(null);
+                        }}
+                      />
+                    </div>
+                  ) : null}
+                  </Fragment>
+                  );
+                })}
               </div>
             )}
+            {prefsAlert}
           </Group>
-          <Group title={t.settingsProviderIconsCatalog(PROVIDER_ICON_KEYS.length)} className="@2xl:col-span-2">
-            <div className="grid grid-cols-2 gap-x-3 gap-y-2 @2xl:grid-cols-5">
-              {PROVIDER_ICON_KEYS.map((key) => (
-                <div key={key} className="flex min-w-0 items-center gap-2 text-xs" title={key}>
-                  <ColoredProviderIcon provider={{ id: key, displayName: key }} className="size-5" />
-                  <span className="min-w-0 truncate">{key}</span>
-                </div>
-              ))}
-            </div>
+          <Group title={t.settingsProviderIconsCatalog(PROVIDER_ICON_VARIANTS.size)} className="@2xl:col-span-2">
+            <IconCatalog className="@2xl:grid-cols-5" />
           </Group>
         </div>
         <button
           type="button"
           className="mt-3 rounded-md border border-input px-3 py-1 text-sm hover:bg-accent disabled:opacity-50"
           disabled={!anyChanged}
-          onClick={() => void save("language", { language: null, projectVisible: null, highlightCurrentProject: null, highlightCurrentThread: null, coloredProviderIcons: null, sectionVisible: null, recentVisible: null, moreStep: null, ...Object.fromEntries(SECTION_IDS.map((id) => [collapsedKey(id), null])) }, () => setDrafts({}))}
+          onClick={() => {
+            resetSections();
+            update((p) => ({ ...p, providerIcons: {} }));
+            void save("language", { language: null, projectVisible: null, highlightCurrentProject: null, highlightCurrentThread: null, highlightStrength: null, coloredProviderIcons: null, sectionVisible: null, recentVisible: null, moreStep: null, ...collapsedReset }, () => setDrafts({}));
+          }}
         >
           {t.settingsResetAll}
         </button>

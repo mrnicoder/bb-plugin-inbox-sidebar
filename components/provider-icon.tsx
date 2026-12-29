@@ -5,14 +5,15 @@ import { cn } from "@/lib/utils";
 import {
   API_BADGE_COLORS,
   PROVIDER_ICON_ENTRIES,
-  isApiProvider,
   namespaceSvgIds,
-  resolveProviderIconKey,
+  providerIcon,
 } from "../lib/provider-icons.ts";
-import type { ProviderIconEntry, ProviderLike } from "../lib/provider-icons.ts";
+import type { ProviderIconChoice, ProviderIconEntry, ProviderLike } from "../lib/provider-icons.ts";
 
 interface ColoredProviderIconProps {
   provider: ExperimentalProviderIconProps["provider"] & ProviderLike;
+  /** The icon the user picked for this provider (`SidebarPrefs.providerIcons`); absent = automatic. */
+  picked?: string;
   className?: string;
 }
 
@@ -37,10 +38,9 @@ function apiBadgeStyle(color: string): React.CSSProperties {
  * adding an `API` badge for API/BYOK variants of dual-mode providers,
  * and falling back to bb's built-in ProviderIcon for unknown providers.
  */
-export function ColoredProviderIcon({ provider, className }: ColoredProviderIconProps) {
-  const uid = useId();
-  const key = resolveProviderIconKey(provider);
-  if (key === null) {
+export function ColoredProviderIcon({ provider, picked, className }: ColoredProviderIconProps) {
+  const icon = providerIcon(provider, picked);
+  if (icon === null) {
     return (
       <ProviderIcon
         providerKind="agent"
@@ -50,8 +50,14 @@ export function ColoredProviderIcon({ provider, className }: ColoredProviderIcon
       />
     );
   }
+  return <CatalogIcon icon={icon} label={provider.displayName} className={className} />;
+}
+
+/** One icon of the catalog, with the `API` badge when it is an API variant. */
+export function CatalogIcon({ icon: { key, api }, label, className }: { icon: ProviderIconChoice; label?: string; className?: string }) {
+  const uid = useId();
   const entry: ProviderIconEntry = PROVIDER_ICON_ENTRIES[key];
-  const badgeText = entry.badgeText ?? (isApiProvider(provider, key) ? "API" : undefined);
+  const badgeText = api ? "API" : undefined;
   const badgeColor = API_BADGE_COLORS[key] ?? "#D97757";
   const markup = { __html: namespaceSvgIds(entry, uid) };
   const glyph =
@@ -61,7 +67,7 @@ export function ColoredProviderIcon({ provider, className }: ColoredProviderIcon
         style={{ backgroundColor: entry.tile }}
         aria-hidden={badgeText !== undefined ? true : undefined}
         role={badgeText === undefined ? "img" : undefined}
-        aria-label={badgeText === undefined ? provider.displayName : undefined}
+        aria-label={badgeText === undefined ? label : undefined}
       >
         <svg
           viewBox="0 0 24 24"
@@ -79,14 +85,14 @@ export function ColoredProviderIcon({ provider, className }: ColoredProviderIcon
         fillRule={entry.evenOdd ? "evenodd" : undefined}
         aria-hidden={badgeText !== undefined ? true : undefined}
         role={badgeText === undefined ? "img" : undefined}
-        aria-label={badgeText === undefined ? provider.displayName : undefined}
+        aria-label={badgeText === undefined ? label : undefined}
         dangerouslySetInnerHTML={markup}
       />
     );
 
   if (badgeText === undefined) return glyph;
   return (
-    <span className="inline-flex shrink-0 items-center gap-[3px]" role="img" aria-label={provider.displayName}>
+    <span className="inline-flex shrink-0 items-center gap-[3px]" role="img" aria-label={label}>
       {glyph}
       <span
         aria-hidden="true"

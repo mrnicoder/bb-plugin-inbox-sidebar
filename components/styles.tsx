@@ -7,15 +7,17 @@ const CSS = `
 .bbs-root {
   --bbs-needs: #cd252b; --bbs-failed: #d9600a; --bbs-working: #1a73e8;
   --bbs-unread: #1f9d55; --bbs-postponed: #7c4dce;
-  --bbs-tint: 16%; --bbs-tint-hover: 24%;
-  --bbs-thread-tint: 9%; --bbs-thread-tint-hover: 14%;
+  --bbs-tint: calc(16% * var(--bbs-strength, 1)); --bbs-tint-hover: calc(24% * var(--bbs-strength, 1));
+  --bbs-thread-tint: calc(9% * var(--bbs-strength, 1)); --bbs-thread-tint-hover: calc(14% * var(--bbs-strength, 1));
 }
 .dark .bbs-root, .bbs-root.dark {
   --bbs-needs: #ff6369; --bbs-failed: #ff9142; --bbs-working: #5aa2ff;
   --bbs-unread: #4cc38a; --bbs-postponed: #b794f4;
-  --bbs-tint: 22%; --bbs-tint-hover: 28%;
-  --bbs-thread-tint: 12%; --bbs-thread-tint-hover: 17%;
+  --bbs-tint: calc(22% * var(--bbs-strength, 1)); --bbs-tint-hover: calc(28% * var(--bbs-strength, 1));
+  --bbs-thread-tint: calc(12% * var(--bbs-strength, 1)); --bbs-thread-tint-hover: calc(17% * var(--bbs-strength, 1));
 }
+.bbs-root[data-highlight="soft"] { --bbs-strength: 0.55; }
+.bbs-root[data-highlight="strong"] { --bbs-strength: 1.8; }
 .bbs-s-needs { --bbs-c: var(--bbs-needs); }
 .bbs-s-failed { --bbs-c: var(--bbs-failed); }
 .bbs-s-working { --bbs-c: var(--bbs-working); }

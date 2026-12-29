@@ -1,6 +1,7 @@
 import { useEffect, useMemo } from "react";
 import { experimental_useProviders } from "@get-bb/plugin-sdk/app";
 import { useLimits } from "../hooks/useLimits.ts";
+import { usePrefs } from "../hooks/usePrefs.ts";
 import { buildProviderIconsCss } from "../lib/provider-icons.ts";
 
 const STYLE_ID = "bbs-provider-icons-css";
@@ -12,10 +13,12 @@ const STYLE_ID = "bbs-provider-icons-css";
  */
 export function ProviderUsageIcons() {
   const { coloredProviderIcons } = useLimits();
+  const { prefs } = usePrefs();
+  const picked = prefs?.providerIcons;
   const { providers } = experimental_useProviders();
   const css = useMemo(
-    () => (coloredProviderIcons ? buildProviderIconsCss(providers) : ""),
-    [coloredProviderIcons, providers],
+    () => (coloredProviderIcons ? buildProviderIconsCss(providers, picked) : ""),
+    [coloredProviderIcons, providers, picked],
   );
 
   useEffect(() => {

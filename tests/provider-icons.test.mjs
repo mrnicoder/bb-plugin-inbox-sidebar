@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createElement, load, render } from './helpers/render.mjs';
+import { DEFAULT_PREFS } from '../lib/model.ts';
+import { answered, createElement, load, render, sdk } from './helpers/render.mjs';
 
-const { API_BADGE_COLORS, PROVIDER_ICON_ENTRIES, PROVIDER_ICON_KEYS, buildProviderIconsCss, isApiProvider, namespaceSvgIds, providerIconDataUrl, resolveProviderIconKey } = await load('lib/provider-icons.ts');
+const { API_BADGE_COLORS, PROVIDER_ICON_ENTRIES, PROVIDER_ICON_KEYS, PROVIDER_ICON_VARIANTS, buildProviderIconsCss, isApiProvider, namespaceSvgIds, providerIconDataUrl, resolveProviderIconKey } = await load('lib/provider-icons.ts');
 const { ColoredProviderIcon } = await load('components/provider-icon.tsx');
+const { HeaderTitle } = await load('components/header-title.tsx');
 
 test('every installed bb provider maps to its official icon', () => {
   assert.equal(resolveProviderIconKey({ id: 'claude-code', displayName: 'Claude Code' }), 'claude');
@@ -164,4 +166,65 @@ test('all SVG entries are clean and internal IDs are namespaced per instance', (
   const html = render(Dual);
   const renderedIds = [...html.matchAll(/\bid="([^"]+)"/g)].map((m) => m[1]);
   assert.equal(renderedIds.length, new Set(renderedIds).size);
+});
+
+/** Brands with a subscription and an API connection, as agreed: icon key -> brand name and badge colour. */
+const DUAL_BRANDS = {
+  claude: ['Claude', '#D97757'], openai: ['OpenAI', 'currentColor'], gemini: ['Google Gemini', '#3B82F6'], grok: ['Grok', 'currentColor'],
+  xai: ['xAI', 'currentColor'], mistral: ['Mistral', '#F97316'], qwen: ['Qwen', '#6366F1'], kimi: ['Kimi', '#3B82F6'],
+  moonshot: ['Moonshot', '#3B82F6'], zhipu: ['Zhipu', '#5B7CFF'], zai: ['Z.ai', '#5B7CFF'], minimax: ['MiniMax', '#EC4899'],
+  perplexity: ['Perplexity', '#22B8CD'], deepseek: ['DeepSeek', '#5B7CFF'], opencode: ['opencode', '#3B82F6'], cursor: ['Cursor', '#3B82F6'],
+  githubcopilot: ['GitHub Copilot', '#8B5CF6'], mscopilot: ['Microsoft Copilot', '#8B5CF6'], windsurf: ['Windsurf', '#14B8A6'],
+  devin: ['Devin', '#0EA5E9'], poe: ['Poe', '#8B5CF6'], venice: ['Venice AI', '#E05A2D'], huggingface: ['Hugging Face', '#D97706'],
+  kiro: ['Kiro', '#A855F7'], trae: ['Trae', '#10B981'], qoder: ['Qoder', '#16A34A'], amp: ['Amp', '#F34E3F'], junie: ['Junie', '#22C55E'],
+  aws: ['Amazon Q', '#F59E0B'],
+};
+
+/** The thread header as bb shows it for a thread of this provider. */
+function header(provider, providerIcons = {}) {
+  sdk.providers = [provider];
+  sdk.threads = [{ id: 't1', projectId: 'p1', displayTitle: 'Thread', providerId: provider.id }];
+  sdk.rpc.prefs_get = answered({ ...DEFAULT_PREFS, providerIcons });
+  return render(HeaderTitle, { threadId: 't1', projectId: 'p1' });
+}
+/** The icon Provider Usage gets for this provider. */
+const usageIcon = (provider, picked) => decodeURIComponent(/url\("([^"]*)"\)/.exec(buildProviderIconsCss([provider], picked))[1]);
+
+test('the header and Provider Usage draw the API badge for an API provider of every dual brand, and none for its subscription', () => {
+  for (const [key, [name, color]] of Object.entries(DUAL_BRANDS)) {
+    assert.equal(API_BADGE_COLORS[key], color, key);
+    for (const mode of ['API', 'BYOK']) {
+      const api = { id: `custom-${mode}-1`, displayName: `${name} ${mode}` };
+      const html = header(api);
+      assert.match(html, />API<\/span>/, `${api.displayName}: header`);
+      assert.ok(html.includes(color === 'currentColor' ? 'color:currentColor' : `color:${color}`), `${api.displayName}: badge colour`);
+      assert.match(usageIcon(api), />API<\/text>/, `${api.displayName}: Provider Usage`);
+    }
+    const plan = { id: 'custom-1', displayName: name };
+    assert.doesNotMatch(header(plan), />API<\/span>/, `${name}: header`);
+    assert.doesNotMatch(usageIcon(plan), />API<\/text>/, `${name}: Provider Usage`);
+  }
+});
+
+test('the catalog holds both variants of every dual brand, next to each other, and one icon of every other brand', () => {
+  const ids = [...PROVIDER_ICON_VARIANTS.keys()];
+  for (const key of Object.keys(DUAL_BRANDS)) assert.equal(ids[ids.indexOf(key) + 1], `${key}-api`);
+  for (const [id, { key, api }] of PROVIDER_ICON_VARIANTS) {
+    assert.equal(api, id.endsWith('-api'), id);
+    assert.ok(PROVIDER_ICON_ENTRIES[key], id);
+  }
+  assert.ok(!ids.includes('openrouter-api') && !ids.includes('ollama-api'));
+});
+
+test('a picked icon replaces the automatic one in the header and in Provider Usage, for unknown providers too', () => {
+  const codex = { id: 'codex', displayName: 'Codex' };
+  assert.doesNotMatch(header(codex), />API<\/span>/);
+  assert.match(header(codex, { codex: 'openai-api' }), />API<\/span>/);
+  assert.match(usageIcon(codex, { codex: 'openai-api' }), />API<\/text>/);
+  // The user's word beats the name: an API provider with the subscription icon has no badge.
+  assert.doesNotMatch(header({ id: 'x', displayName: 'OpenAI API' }, { x: 'openai' }), />API<\/span>/);
+  const mystery = { id: 'mystery', displayName: 'Mystery' };
+  assert.equal(buildProviderIconsCss([mystery]), '');
+  assert.match(header(mystery, { mystery: 'deepseek' }), /#4D6BFE/);
+  assert.match(usageIcon(mystery, { mystery: 'deepseek' }), /#4D6BFE/);
 });

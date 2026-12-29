@@ -1,5 +1,5 @@
 // bb-plugin-inbox-sidebar — backend: one small KV-backed preferences store.
-// Postponed threads, pinned and expanded projects and project icons/colours
+// Postponed threads, pinned and expanded projects, project icons/colours, section order and provider icons
 // live in bb.storage.kv, so every device sees the same sidebar.
 // Every write (RPC patch, CLI, thread events, daily cleanup) goes through one promise queue:
 // read the stored copy, apply the change, write it back. One server process, so nothing else writes between.
@@ -10,7 +10,7 @@ import { trackBackground } from "./background-server.ts";
 import { trackPeer } from "./peer-server.ts";
 import { limitSchema, openTargetSchema, parsePrefs, prefsOpSchema, prefsSchema, rpcContract } from "./lib/contract.ts";
 import { DICTS, LANGUAGE_SETTINGS, resolveLanguage } from "./lib/i18n.ts";
-import { DEFAULT_PREFS, LIMIT_DEFAULTS, SECTION_COLLAPSED_DEFAULTS, SECTION_IDS, SECTION_TITLE_KEYS, applyOps, collapsedKey, cleanupOps } from "./lib/model.ts";
+import { DEFAULT_PREFS, HIGHLIGHT_STRENGTHS, LIMIT_DEFAULTS, SECTION_COLLAPSED_DEFAULTS, SECTION_IDS, SECTION_TITLE_KEYS, applyOps, collapsedKey, cleanupOps } from "./lib/model.ts";
 import type { PrefsOp, SidebarPrefs, ThreadMarkInfo } from "./lib/model.ts";
 
 const KEY = "prefs";
@@ -86,6 +86,16 @@ export default async function plugin(bb: BbPluginApi) {
       label: `${DICTS.en.settingsHighlightThread} / ${DICTS.ru.settingsHighlightThread}`,
       description: `${DICTS.en.settingsHighlightThreadHint} / ${DICTS.ru.settingsHighlightThreadHint}`,
       default: true,
+    },
+    highlightStrength: {
+      type: "select",
+      label: `${DICTS.en.settingsHighlightStrength} / ${DICTS.ru.settingsHighlightStrength}`,
+      description: `${DICTS.en.settingsHighlightStrengthHint} / ${DICTS.ru.settingsHighlightStrengthHint}`,
+      options: [...HIGHLIGHT_STRENGTHS],
+      experimental_optionLabels: Object.fromEntries(
+        HIGHLIGHT_STRENGTHS.map((value) => [value, `${DICTS.en.settingsStrength(value)} / ${DICTS.ru.settingsStrength(value)}`]),
+      ),
+      default: "normal",
     },
     coloredProviderIcons: {
       type: "boolean",

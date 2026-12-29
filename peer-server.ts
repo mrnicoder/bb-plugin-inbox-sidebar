@@ -87,7 +87,8 @@ export function trackPeer(bb: BbPluginApi, run: RunPeer = runPeerCli, clock: () 
     const cache = await bb.storage.kv.get<PeerSnapshot>(CACHE_KEY);
     if (cache !== undefined && cache.url === config.url) {
       // A restart here says nothing about the peer: keep its last state, and let the first failed read decide.
-      snapshot = cache;
+      // A copy saved by an older version lacks the fields added since.
+      snapshot = { ...cache, prefs: parsePrefs(cache.prefs, (message) => bb.log.warn(message)) };
       failures = OFFLINE_AFTER - 1;
     }
   })();

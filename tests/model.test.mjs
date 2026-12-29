@@ -4,6 +4,7 @@ import {
   DEFAULT_PREFS, LIMIT_DEFAULTS, LIMIT_RANGES, PROJECT_ICONS, PROJECT_SWATCHES, inboxSections, postponeThread,
   projectChips, relativeTime, sameNode, setProjectStyle, threadState, togglePinned, toggleExpanded,
   unpostponeThread, SECTION_COLLAPSED_DEFAULTS, SECTION_IDS, SECTION_TITLE_KEYS, sectionCollapsed, moveProject, moveThread, reorder, closeThread, toggleHidden, unsentThreads,
+  moveSection, orderedSections, toggleSection, visibleSections,
 } from '../lib/model.ts';
 import { DICTS } from '../lib/i18n.ts';
 
@@ -601,4 +602,16 @@ test('sections: a done thread with servers goes to servers, not recent; a workin
   assert.deepEqual(s.servers.map((i) => i.thread.id), ['srv']);
   assert.deepEqual(s.working.map((i) => i.thread.id), ['busy']);
   assert.deepEqual(s.recent.map((i) => i.thread.id), ['plain']);
+});
+
+test('sections: default order, then the user order; unknown ids are ignored, unnamed ones follow; hidden ones leave the list', () => {
+  assert.deepEqual(orderedSections(DEFAULT_PREFS), [...SECTION_IDS]);
+  assert.deepEqual(orderedSections({ sectionOrder: ['projects', 'gone', 'recent', 'projects'] }), ['projects', 'recent', 'waiting', 'drafts', 'working', 'servers', 'hidden']);
+  const moved = moveSection(moveSection(DEFAULT_PREFS, 'projects', -1), 'projects', -1);
+  assert.deepEqual(orderedSections(moved), ['waiting', 'drafts', 'working', 'projects', 'servers', 'recent', 'hidden']);
+  assert.equal(moveSection(DEFAULT_PREFS, 'waiting', -1), DEFAULT_PREFS);
+  assert.equal(moveSection(DEFAULT_PREFS, 'hidden', 1), DEFAULT_PREFS);
+  const hidden = toggleSection(moved, 'recent');
+  assert.deepEqual(visibleSections(hidden), ['waiting', 'drafts', 'working', 'projects', 'servers', 'hidden']);
+  assert.deepEqual(visibleSections(toggleSection(hidden, 'recent')), orderedSections(moved));
 });

@@ -106,6 +106,10 @@ export function mergePrefs(local: SidebarPrefs, peer: SidebarPrefs): SidebarPref
     hiddenProjects: list(local.hiddenProjects, peer.hiddenProjects),
     expanded: list(local.expanded, peer.expanded),
     projectOrder: list(local.projectOrder, peer.projectOrder),
+    // How this list looks, not marks of a thread or project: each laptop keeps its own.
+    sectionOrder: local.sectionOrder,
+    hiddenSections: local.hiddenSections,
+    providerIcons: local.providerIcons,
   };
 }
 
@@ -132,6 +136,10 @@ export function splitOps(
 ): { local: PrefsOp[]; peer: PrefsOp[] } {
   const out = { local: [] as PrefsOp[], peer: [] as PrefsOp[] };
   for (const op of ops) {
+    if (op.field === "providerIcons" || op.field === "sectionOrder" || op.field === "hiddenSections") {
+      out.local.push(op);
+      continue;
+    }
     if ("key" in op) {
       (owned.has(op.key) ? out.peer : out.local).push(op);
       continue;

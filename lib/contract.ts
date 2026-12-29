@@ -2,7 +2,7 @@
 import { defineRpcContract } from "@get-bb/plugin-sdk";
 import { z } from "zod";
 import { LANGUAGE_SETTINGS } from "./i18n.ts";
-import { DEFAULT_PREFS, LIMIT_RANGES, SECTION_IDS, collapsedKey } from "./model.ts";
+import { DEFAULT_PREFS, HIGHLIGHT_STRENGTHS, LIMIT_RANGES, SECTION_IDS, collapsedKey } from "./model.ts";
 import type { CollapsedKey, LimitKey } from "./model.ts";
 import type { SidebarPrefs } from "./model.ts";
 
@@ -21,6 +21,9 @@ export const prefsSchema = z.object({
   projectStyle: z.record(z.string(), projectStyle),
   projectOrder: idList,
   threadOrder: z.record(z.string(), idList),
+  sectionOrder: idList,
+  hiddenSections: idList,
+  providerIcons: z.record(z.string(), z.string()),
 });
 
 /** One change to the stored prefs; see `PrefsOp` in model.ts. A dictionary op without `value` deletes the key. */
@@ -29,7 +32,8 @@ export const prefsOpSchema = z.union([
   z.object({ field: z.literal("closed"), key: z.string(), value: z.number().optional() }),
   z.object({ field: z.literal("projectStyle"), key: z.string(), value: projectStyle.optional() }),
   z.object({ field: z.literal("threadOrder"), key: z.string(), value: idList.optional() }),
-  z.object({ field: z.enum(["pinned", "hiddenProjects", "expanded", "projectOrder"]), value: idList }),
+  z.object({ field: z.literal("providerIcons"), key: z.string(), value: z.string().optional() }),
+  z.object({ field: z.enum(["pinned", "hiddenProjects", "expanded", "projectOrder", "sectionOrder", "hiddenSections"]), value: idList }),
 ]);
 
 /** One limit: a whole number inside its range. Also validates the setting itself in bb (see server.ts). */
@@ -44,6 +48,7 @@ export const settingsPatchSchema = z.object({
   projectVisible: limitSchema("projectVisible").nullable().optional(),
   highlightCurrentProject: z.boolean().nullable().optional(),
   highlightCurrentThread: z.boolean().nullable().optional(),
+  highlightStrength: z.enum(HIGHLIGHT_STRENGTHS).nullable().optional(),
   coloredProviderIcons: z.boolean().nullable().optional(),
   sectionVisible: limitSchema("sectionVisible").nullable().optional(),
   moreStep: limitSchema("moreStep").nullable().optional(),
@@ -131,5 +136,8 @@ export function parsePrefs(stored: unknown, warn: (message: string) => void): Si
     projectStyle: healRecord(stored.projectStyle, "projectStyle", projectStyle, warn),
     projectOrder: healList(stored.projectOrder, "projectOrder", warn),
     threadOrder: healRecord(stored.threadOrder, "threadOrder", idList, warn),
+    sectionOrder: healList(stored.sectionOrder, "sectionOrder", warn),
+    hiddenSections: healList(stored.hiddenSections, "hiddenSections", warn),
+    providerIcons: healRecord(stored.providerIcons, "providerIcons", z.string(), warn),
   };
 }

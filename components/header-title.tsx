@@ -112,7 +112,7 @@ export function HeaderTitle({ threadId, projectId }: ExperimentalThreadHeaderTit
       {provider !== undefined && (
         <span className="ml-auto flex shrink-0 items-center pl-1" title={provider.displayName}>
           {coloredProviderIcons ? (
-            <ColoredProviderIcon provider={provider} className="size-4" />
+            <ColoredProviderIcon provider={provider} picked={prefs?.providerIcons[provider.id]} className="size-4" />
           ) : (
             <span data-bbs-raw-provider-icon="" className="inline-flex">
               <ProviderIcon providerKind="agent" provider={provider} className="size-4" aria-label={provider.displayName} />

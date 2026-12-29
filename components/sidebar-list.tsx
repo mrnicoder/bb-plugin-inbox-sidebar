@@ -14,7 +14,7 @@ import type { Host, HostCounts } from "../lib/hosts.ts";
 import type { Dict } from "../lib/i18n.ts";
 import { useLimits } from "../hooks/useLimits.ts";
 import { useT } from "../hooks/useT.ts";
-import { containsThread, inboxSections, moveProject, moveThread, projectChips, toggleExpanded, toggleHidden, togglePinned } from "../lib/model.ts";
+import { containsThread, inboxSections, moveProject, moveThread, projectChips, toggleExpanded, toggleHidden, togglePinned, visibleSections } from "../lib/model.ts";
 import type { ProjectChip, ProjectSection, SectionId, SectionItem, SidebarPrefs, ThreadLike, TreeNode } from "../lib/model.ts";
 import { liveStates, useKeptThread } from "../lib/kept-store.ts";
 import { PEER_PERSONAL, aliasHost, mergeHosts, mergeProjects, peerRows } from "../lib/peer.ts";
@@ -96,7 +96,7 @@ export function ArchivedRows({ rows, ctx }: { rows: readonly TreeNode[]; ctx: Ro
 export function SidebarList({ activeThreadId, onNavigate, isCompactViewport }: PluginThreadListProps) {
   const { prefs, error: prefsError, update } = usePrefs();
   const t = useT();
-  const { projectVisible, recentVisible, collapsed, highlightCurrentThread } = useLimits();
+  const { projectVisible, recentVisible, collapsed, highlightCurrentThread, highlightStrength } = useLimits();
   const sdk = useThreadsApi();
   usePeerPolling();
   const { peer, loading: peerLoading } = usePeer();
@@ -304,16 +304,69 @@ export function SidebarList({ activeThreadId, onNavigate, isCompactViewport }: P
     />
   );
   const drafts: SectionItem[] = sections.drafts;
-  const nothing =
-    sections.waiting.length === 0 &&
-    drafts.length === 0 &&
-    sections.working.length === 0 &&
-    sections.servers.length === 0 &&
-    sections.recent.length === 0 &&
-    sections.projects.length === 0 &&
-    sections.hiddenProjects.length === 0;
   const pinnedIds = sections.projects.filter((s) => s.pinned).map((s) => s.project.id);
   const regularIds = sections.projects.filter((s) => !s.pinned).map((s) => s.project.id);
+
+  /** Null: nothing in the section now. */
+  const sectionViews: Record<SectionId, React.ReactNode> = {
+    waiting: sections.waiting.length > 0 ? (
+      <CollapsibleSection key="waiting" {...sectionProps("waiting", t.sectionWaiting, sections.waiting.length)}>
+        {flatRows(sections.waiting)}
+      </CollapsibleSection>
+    ) : null,
+    drafts: drafts.length > 0 ? (
+      <CollapsibleSection key="drafts" {...sectionProps("drafts", t.sectionDrafts, drafts.length)}>
+        {flatRows(drafts)}
+      </CollapsibleSection>
+    ) : null,
+    working: sections.working.length > 0 ? (
+      <CollapsibleSection key="working" {...sectionProps("working", t.sectionWorking, sections.working.length)}>
+        {flatRows(sections.working)}
+      </CollapsibleSection>
+    ) : null,
+    servers: sections.servers.length > 0 ? (
+      <CollapsibleSection key="servers" {...sectionProps("servers", t.sectionServers, sections.servers.length)}>
+        {flatRows(sections.servers)}
+      </CollapsibleSection>
+    ) : null,
+    recent: sections.recent.length > 0 ? (
+      <CollapsibleSection key="recent" {...sectionProps("recent", t.sectionRecent, sections.recent.length)}>
+        <CappedRows
+          items={sections.recent}
+          visible={recentVisible}
+          render={(item) => <ThreadRow key={item.thread.id} thread={item.thread} state={item.state} chip={chipOf(item.project.id)} ctx={ctx} />}
+        />
+      </CollapsibleSection>
+    ) : null,
+    projects: sections.projects.length > 0 ? (
+      <CollapsibleSection key="projects" {...sectionProps("projects", t.sectionProjects)}>
+        {sections.projects.map((section) => {
+          const group = section.pinned ? pinnedIds : regularIds;
+          return (
+          <Reorderable
+            key={section.project.id}
+            kind="project"
+            disabled={reorderOff}
+            group={section.pinned ? "pinned" : "regular"}
+            id={section.project.id}
+            ids={group}
+            onMove={(id, beforeId) => update((p) => moveProject(p, group, id, beforeId))}
+          >
+          {projectGroup(section, false)}
+          </Reorderable>
+          );
+        })}
+      </CollapsibleSection>
+    ) : null,
+    hidden: sections.hiddenProjects.length > 0 ? (
+      <CollapsibleSection key="hidden" {...sectionProps("hidden", t.sectionHidden, sections.hiddenProjects.length)}>
+        {sections.hiddenProjects.map((section) => projectGroup(section, true))}
+      </CollapsibleSection>
+    ) : null,
+  };
+  const shownSections = visibleSections(prefs);
+  const nothing = shownSections.every((id) => sectionViews[id] === null);
+  const nothingText = Object.values(sectionViews).some((view) => view !== null) ? t.onlyHiddenSections : filtering ? t.nothingFound : t.emptyInbox;
 
   // Arrows and J/K move between rows, E closes, H postpones; Enter is the focused link's own. Never in a text field.
   const onListKey = (event: React.KeyboardEvent<HTMLDivElement>) => {
@@ -339,7 +392,7 @@ export function SidebarList({ activeThreadId, onNavigate, isCompactViewport }: P
   };
 
   return (
-    <div className="bbs-root flex min-h-0 flex-1 flex-col text-sidebar-foreground">
+    <div data-highlight={highlightStrength} className="bbs-root flex min-h-0 flex-1 flex-col text-sidebar-foreground">
       <SidebarStyles />
       {hostCounts === null ? null : (
         <HostTabs hosts={hosts} scope={hostScope} totalAttention={hostCounts.totalAttention} counts={hostCounts.byHost} onPick={pickHost} t={t} />
@@ -427,62 +480,9 @@ export function SidebarList({ activeThreadId, onNavigate, isCompactViewport }: P
         </div>
       ) : (
       <div className="min-h-0 flex-1 overflow-y-auto px-1" onKeyDown={onListKey}>
-        {sections.waiting.length > 0 ? (
-          <CollapsibleSection {...sectionProps("waiting", t.sectionWaiting, sections.waiting.length)}>
-            {flatRows(sections.waiting)}
-          </CollapsibleSection>
-        ) : null}
-        {drafts.length > 0 ? (
-          <CollapsibleSection {...sectionProps("drafts", t.sectionDrafts, drafts.length)}>
-            {flatRows(drafts)}
-          </CollapsibleSection>
-        ) : null}
-        {sections.working.length > 0 ? (
-          <CollapsibleSection {...sectionProps("working", t.sectionWorking, sections.working.length)}>
-            {flatRows(sections.working)}
-          </CollapsibleSection>
-        ) : null}
-        {sections.servers.length > 0 ? (
-          <CollapsibleSection {...sectionProps("servers", t.sectionServers, sections.servers.length)}>
-            {flatRows(sections.servers)}
-          </CollapsibleSection>
-        ) : null}
-        {sections.recent.length > 0 ? (
-          <CollapsibleSection {...sectionProps("recent", t.sectionRecent, sections.recent.length)}>
-            <CappedRows
-              items={sections.recent}
-              visible={recentVisible}
-              render={(item) => <ThreadRow key={item.thread.id} thread={item.thread} state={item.state} chip={chipOf(item.project.id)} ctx={ctx} />}
-            />
-          </CollapsibleSection>
-        ) : null}
-        {sections.projects.length > 0 ? (
-          <CollapsibleSection {...sectionProps("projects", t.sectionProjects)}>
-            {sections.projects.map((section) => {
-              const group = section.pinned ? pinnedIds : regularIds;
-              return (
-              <Reorderable
-                key={section.project.id}
-                kind="project"
-                disabled={reorderOff}
-                group={section.pinned ? "pinned" : "regular"}
-                id={section.project.id}
-                ids={group}
-                onMove={(id, beforeId) => update((p) => moveProject(p, group, id, beforeId))}
-              >
-              {projectGroup(section, false)}
-              </Reorderable>
-              );
-            })}
-          </CollapsibleSection>
-        ) : null}
-        {sections.hiddenProjects.length > 0 ? (
-          <CollapsibleSection {...sectionProps("hidden", t.sectionHidden, sections.hiddenProjects.length)}>
-            {sections.hiddenProjects.map((section) => projectGroup(section, true))}
-          </CollapsibleSection>
-        ) : null}
+        {shownSections.map((id) => sectionViews[id])}
         {nothing ? (
-          <p className="px-3 py-4 text-center text-xs text-sidebar-foreground/70">{filtering ? t.nothingFound : t.emptyInbox}</p>
+          <p className="px-3 py-4 text-center text-xs text-sidebar-foreground/70">{nothingText}</p>
         ) : null}
       </div>
       )}

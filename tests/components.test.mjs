@@ -1,7 +1,7 @@
 // What the components put on the screen: rows, buttons, accessible names. Clicks, focus and effects need a browser.
 import { beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { DEFAULT_PREFS, dropBefore, inboxSections, moveThread, projectChips, threadState } from '../lib/model.ts';
+import { DEFAULT_PREFS, applyOps, dropBefore, inboxSections, moveThread, projectChips, threadState, visibleSections } from '../lib/model.ts';
 import { answered, buttonNames, buttons, createElement, failed, load, loading, render, resetSdk, rowIds, sdk, textOf } from './helpers/render.mjs';
 
 const { CollapsibleSection } = await load('components/collapsible-section.tsx');
@@ -10,7 +10,7 @@ const { Reorderable } = await load('components/reorderable.tsx');
 const { ProjectGroup } = await load('components/project-group.tsx');
 const { ArchivedRows, SidebarList } = await load('components/sidebar-list.tsx');
 const { SettingsPage } = await load('components/settings-page.tsx');
-const { PROVIDER_ICON_KEYS } = await load('lib/provider-icons.ts');
+const { PROVIDER_ICON_KEYS, PROVIDER_ICON_VARIANTS } = await load('lib/provider-icons.ts');
 const { StyleOverlay } = await load('components/style-overlay.tsx');
 const { ThreadRow, ThreadRowLayout, TreeRow } = await load('components/thread-row.tsx');
 const { usePeer } = await load('hooks/usePeer.ts');
@@ -390,6 +390,116 @@ test('the settings page scrolls by itself and shows the whole icon catalog witho
   assert.match(html, /^<div class="[^"]*\bh-full\b[^"]*\boverflow-y-auto\b/);
   assert.ok(!html.includes('<details'));
   for (const key of PROVIDER_ICON_KEYS) assert.ok(html.includes(`title="${key}"`), key);
+});
+
+/** The settings page over stored prefs and settings: what it writes comes back, as in bb. */
+function settingsPage(t, { prefs = {}, settings = {} } = {}) {
+  const state = { prefs: { ...DEFAULT_PREFS, ...prefs }, saved: [] };
+  sdk.settings = { language: 'ru', ...settings };
+  sdk.rpc.prefs_get = answered(state.prefs);
+  sdk.mutations.prefs_patch = async (ops) => {
+    state.prefs = applyOps(state.prefs, ops);
+    sdk.rpc.prefs_get = answered(state.prefs);
+  };
+  sdk.mutations.settings_set = async (patch) => { state.saved.push(patch); };
+  const view = live(SettingsPage, {});
+  t.after(view.unmount);
+  const attributes = (tag, name) => new RegExp(`<${tag}\\b[^>]*aria-label="${name}"[^>]*>`).exec(view.html())?.[0];
+  return { ...view, state, attributes };
+}
+
+test('settings, sections: arrows change the order, the edges are off, a box hides a section, Reset brings the default back', (t) => {
+  const page = settingsPage(t);
+  const order = () => [...page.html().matchAll(/aria-label="([^"]*): показывать"/g)].map((match) => match[1]);
+  const start = ['Ждут тебя', 'Черновики', 'Работают', 'Серверы', 'Недавние', 'Проекты', 'Скрытые'];
+  assert.deepEqual(order(), start);
+  assert.match(page.attributes('button', 'Ждут тебя: выше'), /disabled/);
+  assert.match(page.attributes('button', 'Скрытые: ниже'), /disabled/);
+  page.click('Проекты: выше');
+  page.show({});
+  page.click('Проекты: выше');
+  page.show({});
+  assert.deepEqual(order(), ['Ждут тебя', 'Черновики', 'Работают', 'Проекты', 'Серверы', 'Недавние', 'Скрытые']);
+  page.check('Серверы: показывать', false);
+  page.show({});
+  assert.deepEqual(page.state.prefs.hiddenSections, ['servers']);
+  assert.deepEqual(visibleSections(page.state.prefs), ['waiting', 'drafts', 'working', 'projects', 'recent', 'hidden']);
+  page.check('Работают: свёрнут по умолчанию', true);
+  assert.deepEqual(page.state.saved, [{ workingCollapsed: true }]);
+  page.press(page.document.querySelector('section[aria-label="Разделы"] button')); // the group's own «Сбросить»
+  page.show({});
+  assert.deepEqual(order(), start);
+  assert.deepEqual(page.state.prefs, DEFAULT_PREFS);
+  assert.equal(page.state.saved[1].recentCollapsed, null);
+});
+
+test('settings, highlight strength: saved, and the sample next to it is drawn like the list, following both switches', (t) => {
+  const page = settingsPage(t);
+  const sample = () => /<div[^>]*data-highlight="(\w+)"[^>]*>.*?Другой тред/s.exec(page.html());
+  assert.equal(sample()[1], 'normal');
+  assert.ok(sample()[0].includes('bbs-project-current') && sample()[0].includes('bbs-thread-current bbs-thread-stripe'));
+  page.select('Сила подсветки', 'strong');
+  assert.deepEqual(page.state.saved, [{ highlightStrength: 'strong' }]);
+  sdk.settings = { language: 'ru', highlightStrength: 'strong', highlightCurrentProject: false, highlightCurrentThread: false };
+  page.show({});
+  assert.equal(sample()[1], 'strong');
+  const row = sample()[0].slice(sample()[0].indexOf('</style>'));
+  assert.ok(!row.includes('bbs-project-current') && !row.includes('bbs-thread-current'));
+});
+
+test('settings, − and +: quick clicks count up from the number on screen and stop at the range', (t) => {
+  const page = settingsPage(t, { settings: { projectVisible: 48 } });
+  const value = () => page.document.querySelector('input[aria-label="Тредов в открытом проекте"]').value;
+  page.click('Тредов в открытом проекте: больше');
+  page.click('Тредов в открытом проекте: больше'); // the first answer has not come yet
+  assert.deepEqual(page.state.saved, [{ projectVisible: 49 }, { projectVisible: 50 }]);
+  assert.match(page.attributes('button', 'Тредов в открытом проекте: больше'), /disabled/);
+  sdk.settings = { language: 'ru', projectVisible: 50 };
+  page.show({});
+  assert.equal(value(), '50');
+  page.type('Тредов в открытом проекте', 'abc');
+  page.click('Тредов в открытом проекте: меньше'); // not a number: from the stored one
+  assert.deepEqual(page.state.saved.at(-1), { projectVisible: 49 });
+  sdk.settings = { language: 'ru', projectVisible: 0 };
+  page.show({});
+  page.type('Тредов в открытом проекте', '0');
+  assert.match(page.attributes('button', 'Тредов в открытом проекте: меньше'), /disabled/);
+});
+
+test('settings, provider icons: a pick from the catalog is stored, «Авто» clears it, «Сбросить всё» clears all', (t) => {
+  sdk.providers = [{ id: 'codex', displayName: 'Codex' }, { id: 'mystery', displayName: 'Mystery' }];
+  const page = settingsPage(t);
+  page.click('Выбрать иконку: Mystery');
+  page.click('deepseek-api');
+  page.show({});
+  assert.deepEqual(page.state.prefs.providerIcons, { mystery: 'deepseek-api' });
+  assert.ok(textOf(page.html()).includes('вручную'));
+  assert.equal(page.attributes('button', 'deepseek-api'), undefined); // the picker is closed again
+  page.click('Выбрать иконку: Mystery');
+  assert.match(page.attributes('button', 'deepseek-api'), /aria-pressed="true"/);
+  page.click('Авто');
+  page.show({});
+  assert.deepEqual(page.state.prefs.providerIcons, {});
+  page.click('Выбрать иконку: Codex');
+  page.click('openai-api');
+  page.show({});
+  page.click('Проекты: выше');
+  page.show({});
+  page.click('Сбросить всё');
+  assert.deepEqual(page.state.prefs, DEFAULT_PREFS);
+  assert.equal(page.state.saved.at(-1).highlightStrength, null);
+});
+
+test('settings, icon catalog: both variants of a brand stand side by side; the search narrows it', (t) => {
+  const page = settingsPage(t);
+  const titles = () => [...page.html().matchAll(/<div class="[^"]*" title="([^"]*)"/g)].map((match) => match[1]);
+  assert.deepEqual(titles(), [...PROVIDER_ICON_VARIANTS.keys()]);
+  assert.equal(titles()[titles().indexOf('openai') + 1], 'openai-api');
+  page.type('Найти иконку', 'Codex');
+  assert.deepEqual(titles(), ['openai', 'openai-api']);
+  page.type('Найти иконку', 'ничего такого');
+  assert.deepEqual(titles(), []);
+  assert.ok(textOf(page.html()).includes('Ничего не найдено'));
 });
 
 /** A project of t0..t8 with five rows and `active` open, on the screen; drops change its order as in the list. */

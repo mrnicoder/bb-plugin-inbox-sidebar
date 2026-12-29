@@ -271,6 +271,23 @@ test('SidebarList: the open thread stays after it is read, «Закрыть» wo
   assert.equal(ops.canClose('k1'), false);
 });
 
+test('SidebarList: the sections stand in the order from the settings, hidden ones are gone, the highlight strength is on the list', () => {
+  const threads = [thread('o1', { isUnread: true }), thread('o2', { status: 'active' })];
+  const titles = (html) => buttonNames(html).filter((name) => /^[▸▾]/.test(name)).map((name) => name.slice(2).split(' · ')[0]);
+  assert.deepEqual(titles(list(threads, null)), ['Ждут тебя', 'Работают', 'Недавние', 'Проекты']);
+  assert.match(list(threads, null), /data-highlight="normal"/);
+  sdk.settings.highlightStrength = 'soft';
+  sdk.rpc.prefs_get = answered({ ...DEFAULT_PREFS, sectionOrder: ['projects', 'working'], hiddenSections: ['recent'] });
+  const html = list(threads, null);
+  assert.deepEqual(titles(html), ['Проекты', 'Работают', 'Ждут тебя']);
+  assert.match(html, /data-highlight="soft"/);
+  // Threads exist, but only in hidden sections: the list must not say there are none.
+  sdk.rpc.prefs_get = answered({ ...DEFAULT_PREFS, hiddenSections: ['waiting', 'recent', 'projects'] });
+  const empty = list([threads[0]], null);
+  assert.deepEqual(titles(empty), []);
+  assert.ok(empty.includes('Все треды в разделах, которые ты скрыл в настройках.') && !empty.includes('Тредов пока нет'));
+});
+
 test('SidebarList: closed while still unread, the thread leaves when the read arrives', () => {
   const unread = thread('k3', { isUnread: true });
   list([unread], 'k3');

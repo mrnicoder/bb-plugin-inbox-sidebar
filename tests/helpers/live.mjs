@@ -100,6 +100,10 @@ export function live(component, props) {
     type(name, value) {
       act(() => handlers(container.querySelector(`input[aria-label="${name}"]`)).onChange(event({ target: { value } })));
     },
+    /** Picks an option of the <select> with this accessible name. */
+    select(name, value) {
+      act(() => handlers(container.querySelector(`select[aria-label="${name}"]`)).onChange(event({ target: { value } })));
+    },
     click(name) {
       const button = container.all().find((node) => node.nodeName === 'button' && (node.attributes.get('aria-label') ?? node.html.replace(/<[^>]*>/g, '')) === name);
       act(() => handlers(button).onClick(event()));

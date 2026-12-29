@@ -5,7 +5,7 @@ import { mkdtemp, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import plugin from '../server.ts';
-import { settingsPatchSchema } from '../lib/contract.ts';
+import { prefsOpSchema, settingsPatchSchema } from '../lib/contract.ts';
 import { DEFAULT_PREFS, LIMIT_DEFAULTS, SECTION_COLLAPSED_DEFAULTS, SECTION_IDS, collapsedKey } from '../lib/model.ts';
 
 const entry = (at, until = null) => ({ at, until });
@@ -257,6 +257,37 @@ test('highlightCurrentThread: a boolean setting, on by default, bilingual, setta
   assert.deepEqual(w.stored, {});
   assert.ok(settingsPatchSchema.safeParse({ highlightCurrentThread: true }).success);
   assert.ok(!settingsPatchSchema.safeParse({ highlightCurrentThread: 'yes' }).success);
+});
+
+test('highlightStrength: soft, normal or strong, normal by default, bilingual, settable and resettable', async () => {
+  const w = await boot();
+  const setting = w.settings.highlightStrength;
+  assert.deepEqual([setting.type, setting.default, setting.options], ['select', 'normal', ['soft', 'normal', 'strong']]);
+  assert.match(setting.label, /Highlight strength \/ Сила подсветки/);
+  await w.handlers.settings_set({ highlightStrength: 'strong' });
+  assert.deepEqual(w.stored, { highlightStrength: 'strong' });
+  await w.handlers.settings_set({ highlightStrength: null });
+  assert.deepEqual(w.stored, {});
+  assert.ok(settingsPatchSchema.safeParse({ highlightStrength: 'soft' }).success);
+  assert.ok(!settingsPatchSchema.safeParse({ highlightStrength: 'max' }).success);
+});
+
+test('section order, hidden sections and provider icons: stored by patches, kept by export and import, cleared by reset', async () => {
+  const mine = { sectionOrder: ['projects', 'waiting'], hiddenSections: ['servers'], providerIcons: { codex: 'openai-api' } };
+  const pick = ({ sectionOrder, hiddenSections, providerIcons }) => ({ sectionOrder, hiddenSections, providerIcons });
+  const w = await boot();
+  await w.patch(prefsOpSchema.array().parse([
+    { field: 'sectionOrder', value: mine.sectionOrder }, { field: 'hiddenSections', value: mine.hiddenSections },
+    { field: 'providerIcons', key: 'codex', value: 'openai-api' }, { field: 'providerIcons', key: 'gone', value: 'grok' },
+  ]));
+  await w.patch([{ field: 'providerIcons', key: 'gone' }]);
+  assert.deepEqual(pick(await w.get()), mine);
+  const file = join(await mkdtemp(join(tmpdir(), 'inbox-sidebar-')), 'mine.json');
+  assert.equal((await w.cli.run(['export', file], {})).exitCode, 0);
+  await w.cli.run(['reset'], {});
+  assert.deepEqual(await w.get(), DEFAULT_PREFS);
+  assert.equal((await w.cli.run(['import', file], {})).exitCode, 0);
+  assert.deepEqual(pick(await w.get()), mine);
 });
 
 test('coloredProviderIcons: a boolean setting, on by default, bilingual, settable and resettable', async () => {
