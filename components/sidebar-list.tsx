@@ -96,7 +96,7 @@ export function ArchivedRows({ rows, ctx }: { rows: readonly TreeNode[]; ctx: Ro
 export function SidebarList({ activeThreadId, onNavigate, isCompactViewport }: PluginThreadListProps) {
   const { prefs, error: prefsError, update } = usePrefs();
   const t = useT();
-  const { projectVisible, recentVisible, collapsed } = useLimits();
+  const { projectVisible, recentVisible, collapsed, highlightCurrentProject } = useLimits();
   const sdk = useThreadsApi();
   usePeerPolling();
   const { peer, loading: peerLoading } = usePeer();
@@ -237,10 +237,12 @@ export function SidebarList({ activeThreadId, onNavigate, isCompactViewport }: P
     [threads, multipleHosts, primaryHostId, prefs, now],
   );
   const chips = useMemo(() => (prefs === null ? null : projectChips(projects, prefs)), [projects, prefs]);
+  const activeProjectId = activeThreadId === null ? undefined : threadById.get(activeThreadId)?.projectId;
+  const activeColor = highlightCurrentProject && activeProjectId !== undefined ? chips?.get(activeProjectId)?.color : undefined;
   // Stable between renders that change nothing a row shows, so memoised rows skip typing in the filter.
   const ctx: RowContext = useMemo(
-    () => ({ now, activeThreadId, drafts: draftIds, targetOf, actions, onNavigate, openOnPeer: openThreadOnPeer, compact: isCompactViewport, hostsById, primaryHostId, hostScope }),
-    [now, activeThreadId, draftIds, targetOf, actions, onNavigate, openThreadOnPeer, isCompactViewport, hostsById, primaryHostId, hostScope],
+    () => ({ now, activeThreadId, activeColor, drafts: draftIds, targetOf, actions, onNavigate, openOnPeer: openThreadOnPeer, compact: isCompactViewport, hostsById, primaryHostId, hostScope }),
+    [now, activeThreadId, activeColor, draftIds, targetOf, actions, onNavigate, openThreadOnPeer, isCompactViewport, hostsById, primaryHostId, hostScope],
   );
 
   // The machine tabs depend on both answers; coming after the list they would push it down.

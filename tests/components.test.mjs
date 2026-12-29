@@ -541,3 +541,15 @@ test('the language setting changes the accessible names', () => {
   sdk.settings.language = 'ru';
   assert.deepEqual(buttonNames(projectGroup([thread('t1')], { expanded: false })).slice(1), ['Новый тред в проекте', 'Скрыть проект', 'Иконка и цвет проекта', 'Закрепить проект']);
 });
+
+test('the open thread is tinted with its project colour and has a stripe; other rows stay plain', () => {
+  const open = row({}, { ctx: { activeThreadId: 't1', activeColor: '#123456' } });
+  assert.match(open, /bbs-thread-current bbs-thread-stripe/);
+  assert.match(open, /--bbs-project:#123456/);
+  const other = row({}, { ctx: { activeThreadId: 't2', activeColor: '#123456' } });
+  assert.doesNotMatch(other, /bbs-thread-|--bbs-project/);
+  // The highlight setting is off: the grey background of before.
+  const off = row({}, { ctx: { activeThreadId: 't1' } });
+  assert.match(off, /bg-sidebar-accent\/70/);
+  assert.doesNotMatch(off, /bbs-thread-/);
+});

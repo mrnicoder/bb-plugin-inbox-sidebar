@@ -34,6 +34,8 @@ export interface RowActions {
 export interface RowContext {
   now: number;
   activeThreadId: string | null;
+  /** Colour of the open thread's project; absent when the highlight setting is off. */
+  activeColor?: string;
   drafts: ReadonlySet<string>;
   /** Stable function, not a map: a target changes only together with its thread object, which renders the row anyway. */
   targetOf: (id: string) => PluginThreadActionTarget | undefined;
@@ -147,6 +149,8 @@ export function ThreadRowLayout({
 }) {
   const t = useT();
   const childrenOpen = useChildrenOpen(thread.id);
+  const open = thread.id === ctx.activeThreadId;
+  const color = open ? ctx.activeColor : undefined;
   const archived = thread.isArchived;
   const draft = ctx.drafts.has(thread.id);
   const target = ctx.targetOf(thread.id);
@@ -202,9 +206,11 @@ export function ThreadRowLayout({
       data-bbs-row=""
       data-thread-id={thread.id}
       className={cn(
-        "group/row relative flex items-center rounded-md pl-1.5 pr-1 hover:bg-sidebar-accent",
-        thread.id === ctx.activeThreadId && "bg-sidebar-accent/70",
+        "group/row relative flex items-center rounded-md pl-1.5 pr-1",
+        color === undefined ? "hover:bg-sidebar-accent" : "bbs-thread-current bbs-thread-stripe",
+        open && color === undefined && "bg-sidebar-accent/70",
       )}
+      style={color === undefined ? undefined : ({ "--bbs-project": color } as React.CSSProperties)}
     >
       <a
         href={thread.href}
