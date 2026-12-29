@@ -433,6 +433,26 @@ test('settings, sections: arrows change the order, the edges are off, a box hide
   assert.equal(page.state.saved[1].recentCollapsed, null);
 });
 
+test('settings, finished child threads: a switch with a hint, saved, reset by itself and by «Сбросить всё»', (t) => {
+  const label = 'Показывать закончившие дочерние треды';
+  const page = settingsPage(t);
+  const box = () => page.document.querySelector(`input[aria-label="${label}"]`);
+  assert.equal(box().checked, true);
+  page.check(label, false);
+  assert.deepEqual(page.state.saved, [{ childThreadsUnread: false }]);
+  sdk.settings = { language: 'ru', childThreadsUnread: false };
+  page.show({});
+  assert.equal(box().checked, false);
+  page.click('Сбросить всё');
+  assert.equal(page.state.saved[1].childThreadsUnread, null);
+  // «Reset all» wakes up for this switch alone; `auto` is English here.
+  const resetAll = () => /<button[^>]*>Reset all/.exec(render(SettingsPage))[0];
+  sdk.settings = { language: 'auto' };
+  assert.match(resetAll(), / disabled=/);
+  sdk.settings = { language: 'auto', childThreadsUnread: false };
+  assert.doesNotMatch(resetAll(), / disabled=/);
+});
+
 test('settings, highlight strength: saved, and the sample next to it is drawn like the list, following both switches', (t) => {
   const page = settingsPage(t);
   const sample = () => /<div[^>]*data-highlight="(\w+)"[^>]*>.*?Другой тред/s.exec(page.html());

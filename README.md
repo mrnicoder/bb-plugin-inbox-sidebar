@@ -144,6 +144,7 @@ Open the plugin's icon in bb's left rail. Changes apply at once, and every field
 | Highlight the current project | on, off | on | The project of the open thread gets a background in its icon colour. If that project is collapsed, the open thread shows under it. |
 | Rows in a section | 1–200 | 10 | Rows in Waiting for you, Working and the like before **More**. |
 | Rows in Recent | 1–200 | 5 | The same, for Recent only. |
+| Show finished child threads | on, off | on | A child thread that finishes its work becomes unread and moves to Waiting for you, under its parent. |
 | «More» step | 1–200 | 10 | Rows that each **More** click adds. |
 | Collapsed by default | on, off per section | on for Recent and Hidden | A collapsed section opens with a click on its header and folds again after you reload bb. |
 

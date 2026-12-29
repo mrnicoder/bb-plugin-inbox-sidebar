@@ -117,6 +117,12 @@ export default async function plugin(bb: BbPluginApi) {
       experimental_schema: limitSchema("recentVisible"),
       default: LIMIT_DEFAULTS.recentVisible,
     },
+    childThreadsUnread: {
+      type: "boolean",
+      label: `${DICTS.en.settingsChildUnread} / ${DICTS.ru.settingsChildUnread}`,
+      description: `${DICTS.en.settingsChildUnreadHint} / ${DICTS.ru.settingsChildUnreadHint}`,
+      default: true,
+    },
     ...Object.fromEntries(
       SECTION_IDS.map((id) => {
         const key = SECTION_TITLE_KEYS[id];
@@ -178,6 +184,18 @@ export default async function plugin(bb: BbPluginApi) {
   // A thread the user resumed must not fall back into «Позже» when its turn ends.
   bb.events.on("thread.active", async ({ thread }) => {
     await dropMarks(thread.id, ["postponed"]);
+  });
+
+  // bb marks only threads without a parent unread when they finish; an error raises a child by itself.
+  bb.events.on("thread.idle", async ({ thread }) => {
+    if (thread.parentThreadId === null || thread.archivedAt !== null || thread.visibility === "hidden") return;
+    if (!(await settings.get()).childThreadsUnread) return;
+    // A stopped thread goes idle too. The last event tells, also when the plugin was reloaded during the turn.
+    const [last] = await bb.sdk.threads.events.list({ threadId: thread.id, types: ["turn/completed", "system/thread/interrupted"], order: "desc", limit: "1" });
+    if (last?.type !== "turn/completed" || last.data.status !== "completed") return;
+    // `markUnread` does not move `latestAttentionAt`, so an old «Закрыть» mark would still hide the thread.
+    await dropMarks(thread.id, ["closed"]);
+    await bb.sdk.threads.markUnread({ threadId: thread.id });
   });
 
   async function cleanup(): Promise<void> {

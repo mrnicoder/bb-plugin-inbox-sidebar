@@ -50,6 +50,7 @@ export const settingsPatchSchema = z.object({
   highlightCurrentThread: z.boolean().nullable().optional(),
   highlightStrength: z.enum(HIGHLIGHT_STRENGTHS).nullable().optional(),
   coloredProviderIcons: z.boolean().nullable().optional(),
+  childThreadsUnread: z.boolean().nullable().optional(),
   sectionVisible: limitSchema("sectionVisible").nullable().optional(),
   moreStep: limitSchema("moreStep").nullable().optional(),
   recentVisible: limitSchema("recentVisible").nullable().optional(),

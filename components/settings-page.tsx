@@ -21,7 +21,7 @@ import { ColoredProviderIcon } from "./provider-icon.tsx";
 
 const LIMIT_KEYS = ["projectVisible", "sectionVisible", "recentVisible", "moreStep"] as const satisfies readonly LimitKey[];
 
-type FlagKey = CollapsedKey | "highlightCurrentProject" | "highlightCurrentThread" | "coloredProviderIcons";
+type FlagKey = CollapsedKey | "highlightCurrentProject" | "highlightCurrentThread" | "coloredProviderIcons" | "childThreadsUnread";
 
 type SettingKey = LimitKey | "language" | "highlightStrength" | FlagKey;
 
@@ -156,7 +156,7 @@ export function SettingsPage() {
   const sectionsChanged =
     prefs.hiddenSections.length > 0 || SECTION_IDS.some((id, index) => sections[index] !== id || limits.collapsed[id] !== SECTION_COLLAPSED_DEFAULTS[id]);
   const resetSections = () => update((p) => ({ ...p, sectionOrder: [], hiddenSections: [] }));
-  const anyChanged = sectionsChanged || Object.keys(prefs.providerIcons).length > 0 || limits.highlightStrength !== "normal" || LIMIT_KEYS.some((key) => limits[key] !== LIMIT_DEFAULTS[key]) || !limits.highlightCurrentProject || !limits.highlightCurrentThread || !limits.coloredProviderIcons || language !== "auto";
+  const anyChanged = sectionsChanged || Object.keys(prefs.providerIcons).length > 0 || limits.highlightStrength !== "normal" || LIMIT_KEYS.some((key) => limits[key] !== LIMIT_DEFAULTS[key]) || !limits.highlightCurrentProject || !limits.highlightCurrentThread || !limits.coloredProviderIcons || !limits.childThreadsUnread || language !== "auto";
   const prefsAlert = prefsError === null ? null : (
     <span role="alert" className="text-xs text-destructive">
       {prefsError}
@@ -272,7 +272,10 @@ export function SettingsPage() {
             </Field>
             <HighlightPreview />
           </Group>
-          <Group title={t.settingsListsGroup}>{LIMIT_KEYS.map(limitField)}</Group>
+          <Group title={t.settingsListsGroup}>
+            {LIMIT_KEYS.map(limitField)}
+            {flagRow("childThreadsUnread", t.settingsChildUnread, limits.childThreadsUnread, !limits.childThreadsUnread, t.settingsChildUnreadHint)}
+          </Group>
           <Group title={t.settingsSectionsGroup}>
             <div className="grid grid-cols-[minmax(0,1fr)_auto_auto_auto] items-center gap-x-2 gap-y-1">
               <button
@@ -376,7 +379,7 @@ export function SettingsPage() {
           onClick={() => {
             resetSections();
             update((p) => ({ ...p, providerIcons: {} }));
-            void save("language", { language: null, projectVisible: null, highlightCurrentProject: null, highlightCurrentThread: null, highlightStrength: null, coloredProviderIcons: null, sectionVisible: null, recentVisible: null, moreStep: null, ...collapsedReset }, () => setDrafts({}));
+            void save("language", { language: null, projectVisible: null, highlightCurrentProject: null, highlightCurrentThread: null, highlightStrength: null, coloredProviderIcons: null, childThreadsUnread: null, sectionVisible: null, recentVisible: null, moreStep: null, ...collapsedReset }, () => setDrafts({}));
           }}
         >
           {t.settingsResetAll}

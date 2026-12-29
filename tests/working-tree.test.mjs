@@ -1,4 +1,4 @@
-// «Работают» as a tree: working threads under their parent, in the model and in the mounted list.
+// «Работают» and «Ждут тебя» as trees: threads under their parent, in the model and in the mounted list.
 import { afterEach, beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { DEFAULT_PREFS, inboxSections } from '../lib/model.ts';
@@ -164,4 +164,77 @@ test('list: a machine tab keeps the threads of that machine; a parent elsewhere 
   change(() => setHostScope('home'));
   assert.deepEqual(view.rows(), ['b5']);
   assert.ok(view.header('p5'));
+});
+
+const ask = (id, parentThreadId, over) => thread(id, parentThreadId, { status: 'active', hasPendingInteraction: true, ...over });
+const fail = (id, parentThreadId, over) => thread(id, parentThreadId, { status: 'error', ...over });
+const fresh = (id, parentThreadId, over) => thread(id, parentThreadId, { isUnread: true, ...over });
+const waitingShape = (threads, prefs = {}) => {
+  const sections = inboxSections(threads, projects, { ...DEFAULT_PREFS, ...prefs }, '', new Set(), NOW);
+  const name = (node) => `${node.state}:${node.thread.id}${node.children.length === 0 ? '' : `(${node.children.map(name).join(' ')})`}`;
+  return `${sections.waitingTree.map(name).join(' ')} #${sections.waiting.length}`;
+};
+
+test('waiting tree: children of every waiting state stand under their parent, most urgent first; the count is of waiting threads', () => {
+  const later = { postponed: { late: { at: NOW, until: null } } };
+  assert.equal(
+    waitingShape([thread('p'), thread('late', 'p'), fresh('new', 'p'), fail('err', 'p'), ask('q', 'p'), thread('done', 'p'), busy('run', 'p')], later),
+    'done:p(needs:q failed:err unread:new postponed:late) #4',
+  );
+  assert.equal(waitingShape([fresh('p'), fresh('a', 'p')]), 'unread:p(unread:a) #2');
+  assert.equal(waitingShape([busy('p'), fresh('a', 'p')]), 'working:p(unread:a) #1');
+  // A group stands where its most urgent thread would.
+  assert.equal(waitingShape([thread('p'), fresh('a', 'p'), ask('b', 'p'), fail('solo')]), 'done:p(needs:b unread:a) failed:solo #3');
+});
+
+const waitingPrefs = (over) => { sdk.rpc.prefs_get = answered({ ...DEFAULT_PREFS, hiddenSections: ['recent', 'projects'], ...over }); };
+
+test('waiting list: children under a muted parent that folds; a waiting parent is a row with a link', () => {
+  waitingPrefs();
+  const view = list([thread('w1'), fresh('wa', 'w1'), ask('wb', 'w1'), fresh('w2'), fresh('wc', 'w2'), fresh('wd')]);
+  assert.deepEqual(view.rows(), ['wb', 'wa', 'w2', 'wc', 'wd']);
+  assert.ok(textOf(view.html()).includes('Ждут тебя · 5'));
+  assert.equal(view.header('w2'), undefined);
+  assert.equal(view.document.querySelector('[data-thread-id="w2"]').querySelector('a').attributes.get('href'), '#/w2');
+  assert.ok(view.group('w1').querySelector('[data-thread-id="wa"]').querySelector('button[aria-label="Закрыть"]'));
+  view.press(view.header('w1'));
+  assert.deepEqual(view.rows(), ['w2', 'wc', 'wd']);
+  assert.ok(textOf(view.html()).includes('Ждут тебя · 5'));
+  view.press(view.header('w1'));
+  view.press(view.fold('w2'));
+  assert.deepEqual(view.rows(), ['wb', 'wa', 'w2', 'wd']);
+});
+
+test('waiting list: the limit takes the most urgent rows first, so a question never hides behind unread threads of a group', () => {
+  waitingPrefs();
+  sdk.settings.sectionVisible = 3;
+  const view = list([thread('u1'), ask('ua', 'u1'), ...[1, 2, 3, 4].map((n) => fresh(`un${n}`, 'u1', { updatedAt: NOW - n })), fresh('u2'), fail('ub', 'u2')]);
+  assert.deepEqual(view.rows(), ['ua', 'u2', 'ub']); // `u2` waits less than `un1`, but its child failed
+  assert.ok(textOf(view.html()).endsWith('Ещё 4'));
+  view.show(props('un4'));
+  assert.deepEqual(view.rows(), ['ua', 'un4', 'u2', 'ub']);
+  view.show(props(null));
+  view.click('Ещё 4');
+  assert.deepEqual(view.rows(), ['ua', 'un1', 'un2', 'un3', 'un4', 'u2', 'ub']);
+});
+
+test('waiting and working lists fold the same parent apart; opening a thread unfolds both', () => {
+  waitingPrefs();
+  const view = list([thread('x1'), fresh('xa', 'x1'), busy('xb', 'x1')]);
+  view.press(view.header('x1')); // the first group on the list, in «Ждут тебя»
+  assert.deepEqual(view.rows(), ['xb']);
+  view.show(props('xa'));
+  assert.deepEqual(view.rows(), ['xa', 'xb']);
+});
+
+test('waiting list: the open child that reading made done stays under its parent', () => {
+  waitingPrefs();
+  const view = list([thread('k1'), fresh('ka', 'k1'), thread('k2')]);
+  view.show(props('ka'));
+  sdk.threads = [thread('k1'), thread('ka', 'k1'), thread('k2')];
+  view.show(props('ka'));
+  assert.deepEqual(view.rows(), ['ka']);
+  assert.ok(view.group('k1').querySelector('[data-thread-id="ka"]'));
+  view.show(props('k2'));
+  assert.deepEqual(view.rows(), []);
 });

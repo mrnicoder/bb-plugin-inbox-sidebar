@@ -52,16 +52,19 @@ export function toggleChildren(threadId: string): void {
   emit();
 }
 
-// «Работают» shows its groups open, so there the folded parents are remembered.
-let workingFolded: ReadonlySet<string> = new Set();
+/** The sections that group threads under their parents; a parent can head a group in both and folds in each apart. */
+export type GroupedSection = "waiting" | "working";
 
-export function toggleWorkingGroup(threadId: string): void {
-  workingFolded = toggled(workingFolded, threadId);
+// These sections show their groups open, so there the folded parents are remembered.
+let groupsFolded: Readonly<Record<GroupedSection, ReadonlySet<string>>> = { waiting: new Set(), working: new Set() };
+
+export function toggleGroup(section: GroupedSection, threadId: string): void {
+  groupsFolded = { ...groupsFolded, [section]: toggled(groupsFolded[section], threadId) };
   emit();
 }
 
-export function useWorkingFolded(): ReadonlySet<string> {
-  return useSyncExternalStore(subscribe, () => workingFolded);
+export function useFoldedGroups(section: GroupedSection): ReadonlySet<string> {
+  return useSyncExternalStore(subscribe, () => groupsFolded[section]);
 }
 
 /** The open thread whose parents were unfolded; `done` is false until the list knows the thread. Outlives the list, like the set. */
@@ -82,7 +85,8 @@ export function revealThread(threadId: string | null, byId: ReadonlyMap<string, 
   }
   if (parents.size === 0) return;
   childrenOpen = new Set([...childrenOpen, ...parents]);
-  workingFolded = new Set([...workingFolded].filter((id) => !parents.has(id)));
+  const unfolded = (section: GroupedSection) => new Set([...groupsFolded[section]].filter((id) => !parents.has(id)));
+  groupsFolded = { waiting: unfolded("waiting"), working: unfolded("working") };
   emit();
 }
 

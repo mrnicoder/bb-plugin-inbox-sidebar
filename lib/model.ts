@@ -273,9 +273,11 @@ export interface ArchivedProject {
 export interface InboxSections {
   /** needs, failed, unread, postponed — most urgent first; postponed last. */
   waiting: SectionItem[];
+  /** The same threads under their parents. A parent that does not wait is there too (its `state` tells), only to head its group. */
+  waitingTree: TreeNode[];
   /** working threads. */
   working: SectionItem[];
-  /** The same threads under their parents. A parent that does not work is there too (its `state` tells), only to head its group. */
+  /** Like `waitingTree`. */
   workingTree: TreeNode[];
   /** Finished threads that only keep a server running. */
   servers: SectionItem[];
@@ -373,6 +375,14 @@ const WAITING_RANK: Partial<Record<ThreadState, number>> = {
   postponed: 3,
 };
 
+/** Whether a thread in this state is listed in «Ждут тебя». */
+export const isWaitingState = (state: ThreadState): boolean => WAITING_RANK[state] !== undefined;
+
+/** Rank of the most urgent waiting thread among this one and those nested under it; the lower, the sooner it shows. */
+export function urgency(node: TreeNode): number {
+  return Math.min(WAITING_RANK[node.state] ?? 9, ...node.children.map(urgency));
+}
+
 /** Roots: unordered (new) threads first by recency, then the manual order. */
 function buildTree(threads: readonly ThreadLike[], stateOf: (thread: ThreadLike) => ThreadState, order?: readonly string[]): TreeNode[] {
   const rank = rankIn(order);
@@ -411,10 +421,10 @@ function buildTree(threads: readonly ThreadLike[], stateOf: (thread: ThreadLike)
 }
 
 /**
- * The working threads, latest first, each under its parent among `live`. A parent stands once, where the first of its group would.
+ * The threads of a section, in its order, each under its parent among `live`. A parent stands once, where the first of its group would.
  * A thread whose parent is not in `live`, or is its own descendant, is a root.
  */
-function buildWorkingTree(working: readonly SectionItem[], live: readonly ThreadLike[], stateOf: (id: string) => ThreadState): TreeNode[] {
+function buildSectionTree(items: readonly SectionItem[], live: readonly ThreadLike[], stateOf: (id: string) => ThreadState): TreeNode[] {
   const byId = new Map(live.map((thread) => [thread.id, thread]));
   const above = (thread: ThreadLike): ThreadLike | undefined => (thread.parentThreadId === null ? undefined : byId.get(thread.parentThreadId));
   const parentOf = (thread: ThreadLike): ThreadLike | undefined => {
@@ -436,7 +446,7 @@ function buildWorkingTree(working: readonly SectionItem[], live: readonly Thread
     (parent === undefined ? roots : place(parent).children).push(node);
     return node;
   };
-  for (const item of working) place(item.thread);
+  for (const item of items) place(item.thread);
   return roots;
 }
 
@@ -577,8 +587,8 @@ export function inboxSections(
   archivedProjects.sort((a, b) => newest(b) - newest(a) || a.project.name.localeCompare(b.project.name));
   const hiddenSet = new Set(prefs.hiddenProjects);
   const hiddenProjects = sections.filter((s) => hiddenSet.has(s.project.id)).sort((a, b) => a.project.name.localeCompare(b.project.name));
-  const workingTree = buildWorkingTree(working, live, (id) => stateById.get(id) as ThreadState);
-  return { waiting, working, workingTree, servers, recent: settled, drafts: draftItems, projects: sections.filter((s) => !hiddenSet.has(s.project.id)), hiddenProjects, archived, archivedProjects };
+  const treeOf = (items: readonly SectionItem[]) => buildSectionTree(items, live, (id) => stateById.get(id) as ThreadState);
+  return { waiting, waitingTree: treeOf(waiting), working, workingTree: treeOf(working), servers, recent: settled, drafts: draftItems, projects: sections.filter((s) => !hiddenSet.has(s.project.id)), hiddenProjects, archived, archivedProjects };
 }
 
 const MINUTE = 60_000;

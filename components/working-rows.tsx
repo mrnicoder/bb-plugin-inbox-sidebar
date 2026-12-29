@@ -1,31 +1,37 @@
 import { ChevronDown, ChevronRight } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { containsThread } from "../lib/model.ts";
-import type { ProjectChip, TreeNode } from "../lib/model.ts";
-import { toggleWorkingGroup, useWorkingFolded } from "../lib/view-store.ts";
+import { containsThread, isWaitingState, urgency } from "../lib/model.ts";
+import type { ProjectChip, ThreadState, TreeNode } from "../lib/model.ts";
+import { toggleGroup, useFoldedGroups } from "../lib/view-store.ts";
+import type { GroupedSection } from "../lib/view-store.ts";
 import { Chip } from "./chip.tsx";
 import { useCappedRows } from "./more-row.tsx";
 import { ThreadRow, childrenClass } from "./thread-row.tsx";
 import type { RowContext } from "./thread-row.tsx";
 
+const LISTED: Readonly<Record<GroupedSection, (state: ThreadState) => boolean>> = { waiting: isWaitingState, working: (state) => state === "working" };
+
 /**
- * «Работают»: working threads under their parents. A parent that works is a usual row; one that does not is a header that folds its group.
- * The limit counts rows, not headers; a folded group is one row. `unfold`: the filter runs, its matches must show.
+ * «Ждут тебя» and «Работают»: the section's threads under their parents. A parent the section lists is a usual row; another one is a header that folds its group.
+ * The limit counts rows, not headers, and takes the most urgent first; a folded group is one row. `unfold`: the filter runs, its matches must show.
  */
-export function WorkingRows({ nodes, chips, ctx, unfold }: {
+export function GroupedRows({ section, nodes, chips, ctx, unfold }: {
+  section: GroupedSection;
   nodes: readonly TreeNode[];
   chips: ReadonlyMap<string, ProjectChip>;
   ctx: RowContext;
   unfold: boolean;
 }) {
-  const folded = useWorkingFolded();
+  const folded = useFoldedGroups(section);
+  const listed = LISTED[section];
+  const toggle = (id: string) => toggleGroup(section, id);
   const isOpen = (node: TreeNode) => unfold || !folded.has(node.thread.id);
   const rowsOf = (list: readonly TreeNode[]): TreeNode[] =>
     list.flatMap((node) => {
       const inside = isOpen(node) ? rowsOf(node.children) : [];
-      return node.state === "working" || !isOpen(node) ? [node, ...inside] : inside;
+      return listed(node.state) || !isOpen(node) ? [node, ...inside] : inside;
     });
-  const { rows, more } = useCappedRows(rowsOf(nodes), { keep: (node) => containsThread(node, ctx.activeThreadId) });
+  const { rows, more } = useCappedRows(rowsOf(nodes).sort((a, b) => urgency(a) - urgency(b)), { keep: (node) => containsThread(node, ctx.activeThreadId) });
   const shown = new Set(rows);
   const draw = (node: TreeNode, parent?: TreeNode): React.ReactNode => {
     const { thread } = node;
@@ -37,7 +43,7 @@ export function WorkingRows({ nodes, chips, ctx, unfold }: {
     const Chevron = open ? ChevronDown : ChevronRight;
     return (
       <div key={thread.id} data-bbs-group={thread.id}>
-        {node.state === "working" ? (
+        {listed(node.state) ? (
           <ThreadRow
             thread={thread}
             state={node.state}
@@ -45,13 +51,13 @@ export function WorkingRows({ nodes, chips, ctx, unfold }: {
             ctx={ctx}
             childCount={node.children.length > 0 ? node.children.length : undefined}
             childrenOpen={open}
-            onToggleChildren={toggleWorkingGroup}
+            onToggleChildren={toggle}
           />
         ) : (
           <button
             type="button"
             aria-expanded={open}
-            onClick={() => toggleWorkingGroup(thread.id)}
+            onClick={() => toggle(thread.id)}
             className={cn(
               "flex w-full items-center rounded-md py-1 pr-1 text-left text-sm text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-foreground focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-sidebar-ring",
               ctx.compact && "min-h-8",

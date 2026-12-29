@@ -10,11 +10,11 @@ import { DEFAULT_PREFS, LIMIT_DEFAULTS, SECTION_COLLAPSED_DEFAULTS, SECTION_IDS,
 
 const entry = (at, until = null) => ({ at, until });
 
-async function boot({ stored, threads = [] } = {}) {
+async function boot({ stored, threads = [], turnEvents = [] } = {}) {
   const kv = new Map();
   if (stored !== undefined) kv.set('prefs', stored);
   const tick = () => new Promise((resolve) => setTimeout(resolve, 2));
-  const w = { warns: [], handlers: {}, events: {}, schedules: {}, listCalls: [], invalidations: [], settings: undefined, cli: undefined, kv };
+  const w = { warns: [], handlers: {}, events: {}, schedules: {}, listCalls: [], invalidations: [], settings: undefined, cli: undefined, kv, unread: [] };
   const bb = {
     pluginId: 'inbox-sidebar',
     log: { debug() {}, info() {}, warn: (m) => w.warns.push(m), error() {} },
@@ -36,7 +36,7 @@ async function boot({ stored, threads = [] } = {}) {
         // Like bb: each value goes through the descriptor's schema; a bad one rejects with its message, `null` unsets.
         w.stored = {};
         return {
-          get: async () => ({ language: 'en' }),
+          get: async () => ({ ...Object.fromEntries(Object.entries(descriptors).map(([key, { default: value }]) => [key, value])), language: 'en', ...w.stored }),
           async experimental_set(values) {
             for (const [key, value] of Object.entries(values)) {
               const result = value === null ? undefined : descriptors[key].experimental_schema?.['~standard'].validate(value);
@@ -64,12 +64,22 @@ async function boot({ stored, threads = [] } = {}) {
             (t) => args.threadIds.includes(t.id) && (t.archivedAt !== null) === (args.archived === true) && (args.includeHidden === true || t.isHidden !== true),
           );
         },
+        async markUnread({ threadId }) { w.unread.push(threadId); },
+        events: {
+          // Like bb: newest first with `desc`, only the asked types.
+          async list({ threadId, types, order, limit }) {
+            const own = turnEvents.filter((event) => event.threadId === threadId && types.includes(event.type));
+            return (order === 'desc' ? own.reverse() : own).slice(0, Number(limit));
+          },
+        },
       },
     },
     onDispose() {},
   };
   await plugin(bb);
   w.emit = (name, id) => Promise.all((w.events[name] ?? []).map((h) => h({ thread: { id } })));
+  /** A thread went idle, with the thread fields bb sends. */
+  w.idle = (thread) => Promise.all(w.events['thread.idle'].map((h) => h({ thread: { parentThreadId: 'boss', archivedAt: null, visibility: 'visible', status: 'idle', ...thread }, lastAssistantText: null })));
   w.get = () => w.handlers.prefs_get(null);
   w.patch = (ops) => w.handlers.prefs_patch(ops);
   return w;
@@ -126,6 +136,53 @@ test('thread.deleted drops both marks; thread.active drops only «Позже»; 
   const prefs = await w.get();
   assert.deepEqual(Object.keys(prefs.postponed), ['a']);
   assert.deepEqual(Object.keys(prefs.closed).sort(), ['a', 'r']);
+});
+
+const ended = (threadId, status) => ({ threadId, type: 'turn/completed', data: { status } });
+const stopped = (threadId) => ({ threadId, type: 'system/thread/interrupted', data: { reason: 'manual-stop' } });
+
+test('a child thread that finishes becomes unread; a root, hidden, archived or stopped one is left alone', async () => {
+  const w = await boot({ turnEvents: ['kid', 'root', 'hidden', 'archived'].map((id) => ended(id, 'completed')).concat(
+    ended('cut', 'completed'), stopped('cut'), ended('cut', 'interrupted'), // stopped in its second turn
+    ended('early', 'completed'), stopped('early'), // stopped before its second turn began
+    stopped('resumed'), ended('resumed', 'interrupted'), ended('resumed', 'completed'),
+  ) });
+  assert.deepEqual(w.unread, []); // a start of the plugin marks nothing
+  await w.idle({ id: 'root', parentThreadId: null });
+  await w.idle({ id: 'hidden', visibility: 'hidden' });
+  await w.idle({ id: 'archived', archivedAt: 5 });
+  for (const id of ['cut', 'early', 'never-ran']) await w.idle({ id });
+  assert.deepEqual(w.unread, []);
+  await w.idle({ id: 'kid' });
+  await w.idle({ id: 'resumed' });
+  assert.deepEqual(w.unread, ['kid', 'resumed']);
+});
+
+test('a failed child is not marked: its error shows by itself', async () => {
+  const w = await boot({ turnEvents: [ended('kid', 'failed')] });
+  await Promise.all((w.events['thread.failed'] ?? []).map((h) => h({ thread: { id: 'kid', parentThreadId: 'boss' }, error: 'x' })));
+  assert.deepEqual(w.unread, []);
+});
+
+test('a finished child loses its old «Закрыть» mark, which would hide the unread one', async () => {
+  const w = await boot({ stored: { ...DEFAULT_PREFS, closed: { kid: 1, other: 1 } }, turnEvents: [ended('kid', 'completed')] });
+  await w.idle({ id: 'kid' });
+  assert.deepEqual((await w.get()).closed, { other: 1 });
+});
+
+test('childThreadsUnread: on by default, bilingual, resettable; off leaves finished children and their marks alone', async () => {
+  const w = await boot({ stored: { ...DEFAULT_PREFS, closed: { kid: 1 } }, turnEvents: [ended('kid', 'completed')] });
+  const setting = w.settings.childThreadsUnread;
+  assert.deepEqual([setting.type, setting.default], ['boolean', true]);
+  assert.match(setting.label, /child threads.* \/ .*дочерние треды/);
+  await w.handlers.settings_set({ childThreadsUnread: false });
+  await w.idle({ id: 'kid' });
+  assert.deepEqual([w.unread, (await w.get()).closed], [[], { kid: 1 }]);
+  await w.handlers.settings_set({ childThreadsUnread: null });
+  await w.idle({ id: 'kid' });
+  assert.deepEqual(w.unread, ['kid']);
+  assert.ok(settingsPatchSchema.safeParse({ childThreadsUnread: true }).success);
+  assert.ok(!settingsPatchSchema.safeParse({ childThreadsUnread: 'yes' }).success);
 });
 
 test('events and patches share one queue: no lost update', async () => {
