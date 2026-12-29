@@ -1,7 +1,7 @@
 // What the components put on the screen: rows, buttons, accessible names. Clicks, focus and effects need a browser.
 import { beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { DEFAULT_PREFS, inboxSections, projectChips, threadState } from '../lib/model.ts';
+import { DEFAULT_PREFS, inboxSections, moveThread, projectChips, threadState } from '../lib/model.ts';
 import { answered, buttonNames, buttons, createElement, failed, load, loading, render, resetSdk, rowIds, sdk, textOf } from './helpers/render.mjs';
 
 const { CollapsibleSection } = await load('components/collapsible-section.tsx');
@@ -14,6 +14,7 @@ const { usePeer } = await load('hooks/usePeer.ts');
 const { requestStyle } = await load('lib/style-store.ts');
 const { toggleChildren } = await load('lib/view-store.ts');
 const { toast } = await import('sonner');
+const { live } = await import('./helpers/live.mjs');
 
 beforeEach(resetSdk);
 
@@ -48,12 +49,13 @@ const classesOf = (html, name) => {
 };
 
 const project = { id: 'p1', name: 'atlas' };
-function projectGroup(threads, over = {}, visible = undefined) {
-  const [section] = inboxSections(threads, [project], DEFAULT_PREFS, '', new Set(), NOW, visible).projects;
-  return render(ProjectGroup, {
+const projectGroup = (...args) => render(ProjectGroup, groupProps(...args));
+function groupProps(threads, over = {}, visible = undefined, prefs = DEFAULT_PREFS) {
+  const [section] = inboxSections(threads, [project], prefs, '', new Set(), NOW, visible).projects;
+  return {
     section, chip: projectChips([project], DEFAULT_PREFS).get('p1'), expanded: true, ctx: context(),
     onToggleExpanded: noop, onNewThread: noop, onTogglePinned: noop, onStyle: noop, onMoveThread: noop, onToggleHidden: noop, ...over,
-  });
+  };
 }
 const headerOf = (html) => buttons(html).find((button) => button.name.startsWith('atlas'));
 
@@ -244,6 +246,59 @@ test('ProjectGroup shows the root whose nested child is open', () => {
     thread('kid', { parentThreadId: 't4' }), thread('grandkid', { parentThreadId: 'kid' }),
   ];
   assert.deepEqual(rowIds(projectGroup(threads, { ctx: context({ activeThreadId: 'grandkid' }) })), ['t0', 't1', 't2', 't4']);
+});
+
+/** A project of t0..t8 with five rows and `active` open, on the screen; drops change its order as in the list. */
+function dragging(t, active, over = () => ({})) {
+  const threads = Array.from({ length: 9 }, (_, i) => thread(`t${i}`, { updatedAt: NOW - i, ...over(i) }));
+  let prefs = DEFAULT_PREFS;
+  const next = () => groupProps(threads, {
+    ctx: context({ activeThreadId: active }),
+    onMoveThread: (id, beforeId) => { prefs = moveThread(prefs, 'p1', next().section.rootIds, id, beforeId); },
+  }, 5, prefs);
+  const view = live(ProjectGroup, next());
+  t.after(view.unmount);
+  return {
+    ...view,
+    drop(...args) {
+      view.drop(...args);
+      view.show(next());
+      return rowIds(view.html()).join(' ');
+    },
+  };
+}
+
+test('drag: both halves of the open row past the cap put the thread after the row above it', (t) => {
+  for (const half of ['before', 'after']) {
+    assert.equal(dragging(t, 't7').drop('t0', 't7', half), 't1 t2 t3 t4 t0 t7', half);
+    assert.equal(dragging(t, 't7').drop('t4', 't7', half), 't0 t1 t2 t3 t4 t7', half);
+    // t8 waits and follows t7 in the full order; t6 waits too and stands right above t7.
+    assert.equal(dragging(t, 't7', (i) => ({ isUnread: i === 6 || i === 8 })).drop('t6', 't7', half), 't0 t1 t2 t8 t6 t7', half);
+  }
+});
+
+test('drag: the open row past the cap moves onto an ordinary row, and past the rows «Ещё» revealed', (t) => {
+  assert.equal(dragging(t, 't7').drop('t7', 't1', 'before'), 't0 t7 t1 t2 t3');
+  assert.equal(dragging(t, 't7').drop('t7', 't4', 'after'), 't0 t1 t2 t3 t4 t7');
+  sdk.settings.moreStep = 1;
+  const more = dragging(t, 't7');
+  more.click('Ещё 3');
+  assert.equal(more.drop('t0', 't7', 'after'), 't1 t2 t3 t4 t5 t0 t7');
+  assert.equal(more.drop('t1', 't5', 'before'), 't2 t3 t4 t1 t5 t0 t7');
+});
+
+test('rows revealed by «Ещё» are hidden again after the project was collapsed and opened', (t) => {
+  const threads = Array.from({ length: 8 }, (_, i) => thread(`t${i}`, { updatedAt: NOW - i }));
+  sdk.settings.moreStep = 2;
+  const view = live(ProjectGroup, groupProps(threads));
+  t.after(view.unmount);
+  view.click('Ещё 5');
+  assert.equal(rowIds(view.html()).length, 5);
+  view.show(groupProps(threads, { expanded: false }));
+  assert.deepEqual(rowIds(view.html()), []);
+  view.show(groupProps(threads));
+  assert.deepEqual(rowIds(view.html()), ['t0', 't1', 't2']);
+  assert.equal(buttonNames(view.html()).at(-1), 'Ещё 5');
 });
 
 test('an archived project stops at the project limit and shows the open thread', () => {

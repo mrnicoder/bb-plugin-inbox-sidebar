@@ -49,6 +49,27 @@ export function toggleChildren(threadId: string): void {
   emit();
 }
 
+/** The open thread whose parents were unfolded; `done` is false until the list knows the thread. Outlives the list, like the set. */
+let revealed: { id: string; done: boolean } | null = null;
+
+/** Unfolds the parents of the open thread once per opening: the user may fold them again. No thread open changes nothing. */
+export function revealThread(threadId: string | null, byId: ReadonlyMap<string, { parentThreadId: string | null }>): void {
+  if (threadId === null) return;
+  if (revealed?.id !== threadId) revealed = { id: threadId, done: false };
+  if (revealed.done || !byId.has(threadId)) return;
+  revealed.done = true;
+  const parents = new Set<string>();
+  let parent = byId.get(threadId)?.parentThreadId ?? null;
+  // The set also stops a cycle of parents.
+  while (parent !== null && parent !== threadId && !parents.has(parent)) {
+    parents.add(parent);
+    parent = byId.get(parent)?.parentThreadId ?? null;
+  }
+  if (parents.size === 0) return;
+  childrenOpen = new Set([...childrenOpen, ...parents]);
+  emit();
+}
+
 export function useChildrenOpen(threadId: string): boolean {
   return useSyncExternalStore(subscribe, () => childrenOpen.has(threadId));
 }

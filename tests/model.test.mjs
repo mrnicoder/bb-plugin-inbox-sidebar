@@ -474,11 +474,10 @@ test('canClose: a postponed thread closes only when it neither works nor waits f
   assert.equal(closable({}), true);
 });
 
-/** A drop as components/reorderable.tsx and project-group.tsx do it: on the upper or the lower half of a displayed row. */
-async function drop(section, p, id, target, side) {
+/** A drop as project-group.tsx does it. `shown`: the displayed rows, by default the ones before «Ещё N». */
+async function drop(section, p, id, target, side, shown = section.rows) {
   const { dropBefore } = await import('../lib/model.ts');
-  const beforeId = side === 'before' ? target : (section.rootIds[section.rootIds.indexOf(target) + 1] ?? null);
-  return beforeId === id ? p : moveThread(p, section.project.id, section.rootIds, id, dropBefore(section, target, beforeId));
+  return moveThread(p, section.project.id, section.rootIds, id, dropBefore(section, shown, new Set(), id, target, side));
 }
 
 /** t0..t7, newest first; t7 is unread, so it is lifted above the hidden t2..t6. */
@@ -513,6 +512,30 @@ test('drag: a drop that leaves the thread where it is changes nothing', async ()
   // t1 from the opened tail onto t7: the row above t7 is t0, and t1 already follows it.
   const p = prefs();
   assert.equal(await drop(section, p, 't1', 't7', 'before'), p);
+});
+
+test('drag: below a lifted row a quiet thread stays in view, a waiting one lands right after it', async () => {
+  const threads = eight();
+  const section = project(threads, prefs());
+  assert.deepEqual(shownRows(project(threads, await drop(section, prefs(), 't0', 't7', 'after'))), ['t1', 't0', 't7']);
+  const waiting = threads.map((t) => (t.id === 't0' ? { ...t, isUnread: true } : t));
+  assert.deepEqual(shownRows(project(waiting, await drop(project(waiting, prefs()), prefs(), 't0', 't7', 'after'))), ['t1', 't7', 't0']);
+});
+
+test('drag: between two lifted rows a quiet thread still stays in view', async () => {
+  const threads = eight().map((t) => ({ ...t, isUnread: t.id === 't6' || t.id === 't7' }));
+  const section = project(threads, prefs());
+  assert.deepEqual(shownRows(section), ['t0', 't6', 't7']);
+  assert.deepEqual(shownRows(project(threads, await drop(section, prefs(), 't0', 't7', 'before'))), ['t0', 't6', 't7']);
+});
+
+test('drag: a row revealed by «Ещё» under a lifted one takes the thread right before or after itself', async () => {
+  const threads = eight();
+  const section = project(threads, prefs());
+  const shown = [...section.rows, ...section.hidden];
+  const order = async (side) => (await drop(section, prefs(), 't0', 't3', side, shown)).threadOrder.p1;
+  assert.deepEqual(await order('before'), ['t1', 't2', 't0', 't3', 't4', 't5', 't6', 't7']);
+  assert.deepEqual(await order('after'), ['t1', 't2', 't3', 't0', 't4', 't5', 't6', 't7']);
 });
 
 test('recent section: all done threads by latestAttentionAt desc, working/archived/waiting excluded', () => {

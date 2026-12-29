@@ -44,7 +44,8 @@ export function CappedRows<T>({
   keep,
 }: {
   items: readonly T[];
-  render: (item: T) => React.ReactNode;
+  /** `shown`: every row on the screen, in order. */
+  render: (item: T, index: number, shown: readonly T[]) => React.ReactNode;
   visible?: number;
   /** An item that shows even past the cap: right after it, until «Ещё» reaches its own place. */
   keep?: (item: T) => boolean;

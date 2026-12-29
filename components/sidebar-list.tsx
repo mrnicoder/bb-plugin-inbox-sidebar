@@ -29,7 +29,7 @@ import { CollapsibleSection } from "./collapsible-section.tsx";
 import { CappedRows } from "./more-row.tsx";
 import { Reorderable } from "./reorderable.tsx";
 import { ThreadRow, TreeRow, withFocusHandoff } from "./thread-row.tsx";
-import { setArchiveView, setHostScope, useArchiveView, useHostScope } from "../lib/view-store.ts";
+import { revealThread, setArchiveView, setHostScope, useArchiveView, useHostScope } from "../lib/view-store.ts";
 import type { RowActions, RowContext } from "./thread-row.tsx";
 
 // Archived threads are subscribed only while the archive view is open: the host's archive query costs a request and memory.
@@ -199,6 +199,7 @@ export function SidebarList({ activeThreadId, onNavigate, isCompactViewport }: P
   const threadById = useMemo(() => new Map(threads.map((thread) => [thread.id, thread])), [threads]);
   const threadByIdRef = useRef(threadById);
   threadByIdRef.current = threadById;
+  useEffect(() => revealThread(activeThreadId, threadById), [activeThreadId, threadById]);
 
   const stopServer = experimental_useRpcMutation({ contract: rpcContract, method: "server_stop" });
   const actions: RowActions = useMemo(
@@ -221,10 +222,10 @@ export function SidebarList({ activeThreadId, onNavigate, isCompactViewport }: P
   );
 
   const states = useMemo(
-    () => (prefs === null || data.status !== "ready" ? null : liveStates(threads, prefs, now)),
+    () => (prefs === null || data.status === "loading" ? null : liveStates(threads, prefs, now)),
     [threads, prefs, data.status, now],
   );
-  const kept = useKeptThread(states, activeThreadId);
+  const kept = useKeptThread(states, activeThreadId, data.status === "ready");
   const scopedThreads = useMemo(() => scopeThreads(threads, hostScope, primaryHostId), [threads, hostScope, primaryHostId]);
   const sections = useMemo(
     () => (prefs === null ? null : inboxSections(scopedThreads, projects, prefs, filter, draftIds, now, projectVisible, kept)),

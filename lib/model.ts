@@ -277,14 +277,34 @@ export function moveThread(prefs: SidebarPrefs, projectId: string, roots: readon
 }
 
 /**
- * Where a thread dropped on the row `target` goes in `rootIds`. `beforeId` is `target` itself (its upper half) or the
- * root after it. Above a lifted row the thread follows the displayed row above: right before `target` it could fall
- * behind «Ещё N» together with the hidden roots between the two.
+ * The root that `moved` goes right before in `rootIds` (null = the end) when it is dropped on the upper or lower half of `target`.
+ * `shown` are the displayed rows. A row can stand above roots that come before it in the full order: a lifted waiting one,
+ * or the open one past the cap. Next to such a row in the full order a quiet thread would fall behind «Ещё N»,
+ * so it follows the nearest displayed row above that stands in its own place.
  */
-export function dropBefore(section: Pick<ProjectSection, "rows" | "rootIds">, target: string, beforeId: string | null): string | null {
-  if (beforeId !== target) return beforeId;
-  const above = section.rows[section.rows.findIndex((node) => node.thread.id === target) - 1];
-  return above === undefined ? target : (section.rootIds[section.rootIds.indexOf(above.thread.id) + 1] ?? null);
+export function dropBefore(
+  section: Pick<ProjectSection, "rows" | "hidden" | "rootIds">,
+  shown: readonly TreeNode[],
+  drafts: ReadonlySet<string>,
+  moved: string,
+  target: string,
+  half: "before" | "after",
+): string | null {
+  const { rootIds, hidden } = section;
+  const ids = shown.map((node) => node.thread.id).filter((id) => id !== moved);
+  const outOfPlace = (at: number): boolean => {
+    const above = new Set([moved, ...ids.slice(0, at)]);
+    return rootIds.slice(0, rootIds.indexOf(ids[at] as string)).some((id) => !above.has(id));
+  };
+  let at = ids.indexOf(target);
+  const lifted = outOfPlace(at);
+  if (half === "before" && !lifted) return target;
+  // Nothing can stand below the open row past the cap, so both its halves mean the row above.
+  if (lifted && (half === "before" || hidden.some((node) => node.thread.id === target))) at -= 1;
+  const node = [...section.rows, ...hidden].find((root) => root.thread.id === moved);
+  const quiet = node !== undefined && !notable(node, drafts);
+  while (quiet && at >= 0 && outOfPlace(at)) at -= 1;
+  return rootIds[at < 0 ? 0 : rootIds.indexOf(ids[at] as string) + 1] ?? null;
 }
 
 const WAITING_RANK: Partial<Record<ThreadState, number>> = {

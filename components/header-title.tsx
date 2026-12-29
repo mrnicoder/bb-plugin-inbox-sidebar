@@ -1,10 +1,11 @@
-import { useState } from "react";
+import { useLayoutEffect, useState } from "react";
 import { Plus } from "lucide-react";
 import { experimental_ProviderIcon as ProviderIcon, experimental_useProviders, experimental_useSidebarThreads, useBbNavigate, useSdk } from "@get-bb/plugin-sdk/app";
 import type { ExperimentalThreadHeaderTitleProps } from "@get-bb/plugin-sdk/app";
 import { reportFailure } from "../hooks/thread-ops.ts";
 import { usePrefs } from "../hooks/usePrefs.ts";
 import { useT } from "../hooks/useT.ts";
+import { keptStore } from "../lib/kept-store.ts";
 import { projectChips, renameAfterFailure } from "../lib/model.ts";
 import type { RenameDraft } from "../lib/model.ts";
 import { Chip } from "./chip.tsx";
@@ -16,6 +17,8 @@ const LIFECYCLES = ["active", "archived"] as const;
 /** Thread header: project icon and name, then the thread title with more room than bb's own. */
 export function HeaderTitle({ threadId, projectId }: ExperimentalThreadHeaderTitleProps) {
   const { prefs } = usePrefs();
+  // A layout effect runs before the commits of CommandHost and the list: a thread that opens and turns read at once is not lost.
+  useLayoutEffect(() => keptStore.open(threadId), [threadId]);
   const t = useT();
   const data = experimental_useSidebarThreads({ experimental_lifecycles: LIFECYCLES });
   const project = data.projects.find((p) => p.id === projectId);

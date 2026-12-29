@@ -184,6 +184,8 @@ bb plugin install inbox-sidebar
 bb plugin install "git:https://github.com/mrnicoder/bb-plugin-inbox-sidebar@semver:^0.4.0"
 ```
 
+Установка с `^0.3.0` сама на 0.4 не перейдёт: выполни команду установки ещё раз.
+
 bb сам переключается на первый установленный плагин списка тредов. Если таких несколько, выбери этот:
 
 ```bash

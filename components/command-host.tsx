@@ -10,6 +10,7 @@ import { usePendingOpen, useThreadsApi } from "../hooks/usePeer.ts";
 import { usePrefs } from "../hooks/usePrefs.ts";
 import { useT } from "../hooks/useT.ts";
 import { DICTS, browserLanguage, resolveLanguage } from "../lib/i18n.ts";
+import { liveStates, useKeptThread } from "../lib/kept-store.ts";
 import { inboxSections } from "../lib/model.ts";
 import { nextAfter } from "../lib/nav.ts";
 
@@ -41,9 +42,15 @@ export function CommandHost() {
   }, []);
   const counted = useBackground(data.threads);
   const threads = useMemo(() => counted.filter((thread) => !thread.isHidden && !thread.isArchived), [counted]);
+  // Also commits the memory of the kept thread: the sidebar, which does the same, is not mounted on a phone.
+  const states = useMemo(
+    () => (prefs === null || data.status === "loading" ? null : liveStates(threads, prefs, now)),
+    [threads, prefs, data.status, now],
+  );
+  const kept = useKeptThread(states, null, data.status === "ready");
   const waiting = useMemo(
-    () => (prefs === null ? [] : inboxSections(threads, data.projects, prefs, "", draftIds, now).waiting.map((item) => item.thread.id)),
-    [threads, data.projects, prefs, draftIds, now],
+    () => (prefs === null ? [] : inboxSections(threads, data.projects, prefs, "", draftIds, now, undefined, kept).waiting.map((item) => item.thread.id)),
+    [threads, data.projects, prefs, draftIds, now, kept],
   );
   useEffect(() => {
     const byId = new Map(threads.map((thread) => [thread.id, thread]));

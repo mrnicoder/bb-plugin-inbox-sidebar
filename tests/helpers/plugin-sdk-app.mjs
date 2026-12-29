@@ -8,11 +8,12 @@ export { answered };
 
 const never = () => new Promise(() => {});
 
-/** `mutations`: a call per RPC method; `hosts` and `config`: the machine requests. What a test leaves out never answers. */
+/** `mutations`: a call per RPC method; `hosts` and `config`: the machine requests; `status`: of the thread list. What a test leaves out never answers. */
 export const sdk = {};
 export function resetSdk() {
   Object.assign(sdk, {
     settings: { language: 'ru' },
+    status: 'ready',
     threads: [],
     projects: [],
     rpc: { prefs_get: loading, background_get: answered({}), peer_get: answered(null) },
@@ -35,13 +36,16 @@ const noDrafts = new Set();
 export const experimental_useRpcQuery = ({ method }) => sdk.rpc[method];
 export const experimental_useRpcMutation = ({ method }) => ({ mutate: sdk.mutations[method] ?? never, error: null });
 export const experimental_useServers = () => null;
-export const experimental_useSidebarThreads = () => ({ status: 'ready', threads: sdk.threads, projects: sdk.projects, experimental_archived: null });
+export const experimental_useSidebarThreads = () => ({ status: sdk.status, threads: sdk.threads, projects: sdk.projects, experimental_archived: null });
 export const useBbNavigate = () => navigate;
 export const useSdk = () => client;
 export const useSettings = () => ({ values: sdk.settings, isLoading: false });
 export const useSidebarThreadDraftIds = () => noDrafts;
 
+export const experimental_useProviders = () => ({ providers: [] });
+
 export const experimental_Icon = () => null;
+export const experimental_ProviderIcon = () => null;
 
 // bb draws the menus itself; here only the plugin's trigger and the fact that a row has a right-click menu matter.
 export const experimental_ThreadActionsMenu = ({ trigger }) => trigger({ className: 'select-none' });

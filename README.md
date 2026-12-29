@@ -182,6 +182,8 @@ Straight from GitHub, with updates:
 bb plugin install "git:https://github.com/mrnicoder/bb-plugin-inbox-sidebar@semver:^0.4.0"
 ```
 
+An install pinned to `^0.3.0` does not move to 0.4 by itself: run the install command again.
+
 bb switches to the first thread-list plugin you install. If you have several, choose this one:
 
 ```bash
