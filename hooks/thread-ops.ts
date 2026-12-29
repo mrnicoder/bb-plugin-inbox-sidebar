@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import type { Dict } from "../lib/i18n.ts";
 import { canClose, closeThread, postponeThread, threadState, undoCloseThread, unpostponeThread } from "../lib/model.ts";
 import type { Postponed, SidebarPrefs, ThreadLike } from "../lib/model.ts";
+import { keptStore } from "../lib/kept-store.ts";
 import { undoStore } from "../lib/undo-store.ts";
 import type { PrefsState } from "./usePrefs.ts";
 
@@ -45,7 +46,11 @@ export interface ThreadOpsDeps {
 export function createThreadOps(deps: ThreadOpsDeps): ThreadOps {
   const { sdk, update, thread, prefs, t, report } = deps;
   const previousPostpone = (id: string): Postponed | undefined => prefs()?.postponed[id];
-  const closable = (row: ThreadLike): boolean => canClose(row, threadState(row, previousPostpone(row.id), prefs()?.closed[row.id]));
+  const closable = (row: ThreadLike): boolean => {
+    const state = threadState(row, previousPostpone(row.id), prefs()?.closed[row.id]);
+    // A thread kept in «Ждут тебя» after it was read closes like the state it shows.
+    return canClose(row, state === "done" ? (keptStore.remembered(row.id) ?? state) : state);
+  };
   return {
     postpone: (id) => {
       const row = thread(id);
@@ -68,11 +73,13 @@ export function createThreadOps(deps: ThreadOpsDeps): ThreadOps {
       const reading = sdk.threads.markRead({ threadId: id });
       report(reading);
       update((p) => closeThread(p, row, own));
+      keptStore.close(id);
       // Undo restores the earlier close mark and a dropped postpone, and makes an unread thread unread again once markRead has finished.
       undoStore.offer({
         label: t.undoClosed,
         run: () => {
           update((p) => undoCloseThread(p, id, previous, previousClosed));
+          keptStore.reopen(id);
           if (wasUnread) report(reading.then(() => sdk.threads.markUnread({ threadId: id })));
         },
       });

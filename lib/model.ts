@@ -39,7 +39,7 @@ export function sectionCollapsed(values: Readonly<Record<string, unknown>> | nul
   return typeof value === "boolean" ? value : SECTION_COLLAPSED_DEFAULTS[id];
 }
 /**
- * Allowed integer range per limit. `projectVisible`: done threads shown per expanded project before «Ещё N»;
+ * Allowed integer range per limit. `projectVisible`: done threads shown per expanded project, and archived ones per project of the archive, before «Ещё N»;
  * `sectionVisible`: rows of a flat section before «Ещё N»; `moreStep`: rows each «Ещё N» click reveals;
  * `recentVisible`: rows of «Недавние» before «Ещё N».
  */
@@ -184,6 +184,17 @@ export interface TreeNode {
   thread: ThreadLike;
   state: ThreadState;
   children: TreeNode[];
+}
+
+/** The open thread that reading made done; it shows with the state it waited with. See lib/kept-store.ts. */
+export interface KeptThread {
+  id: string;
+  state: "unread" | "failed";
+}
+
+/** Whether `id` is this thread or one nested under it, at any depth. */
+export function containsThread(node: TreeNode, id: string | null): boolean {
+  return node.thread.id === id || node.children.some((child) => containsThread(child, id));
 }
 
 /** Whether two nodes show the same: nodes are built anew on every update, the threads in them are not. */
@@ -356,6 +367,7 @@ export function inboxSections(
   now: number = Date.now(),
   /** Plain done threads shown per expanded project before «Ещё N». */
   projectVisible: number = LIMIT_DEFAULTS.projectVisible,
+  kept: KeptThread | null = null,
 ): InboxSections {
   const needle = filter.trim().toLowerCase();
   const projectById = new Map(projects.map((project) => [project.id, project]));
@@ -389,7 +401,8 @@ export function inboxSections(
       continue;
     }
     countByProject.set(project.id, (countByProject.get(project.id) ?? 0) + 1);
-    const state = threadState(thread, prefs.postponed[thread.id], prefs.closed[thread.id], now);
+    const computed = threadState(thread, prefs.postponed[thread.id], prefs.closed[thread.id], now);
+    const state = computed === "done" && kept?.id === thread.id ? kept.state : computed;
     stateById.set(thread.id, state);
     live.push(thread);
     if (state === "working") working.push({ thread, project, state });

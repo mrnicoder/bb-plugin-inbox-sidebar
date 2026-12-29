@@ -8,6 +8,7 @@ import { useT } from "../hooks/useT.ts";
 import { useThreadsApi } from "../hooks/usePeer.ts";
 import { usePrefs } from "../hooks/usePrefs.ts";
 import { DICTS, browserLanguage, resolveLanguage } from "./i18n.ts";
+import { useKeptVersion } from "./kept-store.ts";
 import { threadState } from "./model.ts";
 import { requestStyle } from "./style-store.ts";
 
@@ -22,6 +23,7 @@ function useActionData() {
   const { prefs, update } = usePrefs((work) => reportFailure(t, work));
   const sdk = useThreadsApi();
   const threads = useBackground(experimental_useSidebarThreads().threads);
+  const keptVersion = useKeptVersion();
   return useMemo(() => {
     const byId = new Map(threads.map((thread) => [thread.id, thread]));
     const ops = createThreadOps({
@@ -33,7 +35,7 @@ function useActionData() {
       report: (work) => reportFailure(t, work),
     });
     return { prefs, t, byId, ops };
-  }, [prefs, update, sdk, t, threads]);
+  }, [prefs, update, sdk, t, threads, keptVersion]);
 }
 
 export function registerThreadActions(app: PluginAppBuilder): void {

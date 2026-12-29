@@ -1,12 +1,10 @@
-import { useState } from "react";
 import { Eye, EyeOff, Palette, Pin, PinOff, SquarePen } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { dropBefore } from "../lib/model.ts";
+import { containsThread, dropBefore } from "../lib/model.ts";
 import type { ProjectChip, ProjectSection } from "../lib/model.ts";
-import { useLimits } from "../hooks/useLimits.ts";
 import { useT } from "../hooks/useT.ts";
 import { Chip } from "./chip.tsx";
-import { MoreRow } from "./more-row.tsx";
+import { CappedRows } from "./more-row.tsx";
 import { Tip } from "./tip.tsx";
 import { Reorderable } from "./reorderable.tsx";
 import { TreeRow } from "./thread-row.tsx";
@@ -44,11 +42,6 @@ export function ProjectGroup({
   reorderDisabled?: boolean;
 }) {
   const t = useT();
-  const { moreStep } = useLimits();
-  // «Ещё» opens hidden threads in pages, not all at once.
-  const [shown, setShown] = useState(0);
-  const rows = [...section.rows, ...section.hidden.slice(0, shown)];
-  const left = section.hidden.length - Math.min(shown, section.hidden.length);
   // Touch has no hover: buttons show while the project is open, sized for a finger.
   const hoverButton = ctx.compact
     ? cn(buttonBase, "size-8", expanded ? "flex" : "hidden")
@@ -110,21 +103,25 @@ export function ProjectGroup({
         </Tip>
       </div>
       {expanded ? (
-        <div className="flex flex-col gap-0.5 pl-3">
-          {rows.map((node) => (
-            <Reorderable
-              key={node.thread.id}
-              disabled={reorderDisabled}
-              kind="thread"
-              group={section.project.id}
-              id={node.thread.id}
-              ids={section.rootIds}
-              onMove={(id, beforeId) => onMoveThread(id, dropBefore(section, node.thread.id, beforeId))}
-            >
-              <TreeRow node={node} ctx={ctx} />
-            </Reorderable>
-          ))}
-          <MoreRow left={left} expanded={shown > 0} onMore={() => setShown((n) => n + moreStep)} onCollapse={() => setShown(0)} />
+        <div className="pl-3">
+          <CappedRows
+            items={[...section.rows, ...section.hidden]}
+            visible={section.rows.length}
+            keep={(node) => containsThread(node, ctx.activeThreadId)}
+            render={(node) => (
+              <Reorderable
+                key={node.thread.id}
+                disabled={reorderDisabled}
+                kind="thread"
+                group={section.project.id}
+                id={node.thread.id}
+                ids={section.rootIds}
+                onMove={(id, beforeId) => onMoveThread(id, dropBefore(section, node.thread.id, beforeId))}
+              >
+                <TreeRow node={node} ctx={ctx} />
+              </Reorderable>
+            )}
+          />
         </div>
       ) : null}
     </section>

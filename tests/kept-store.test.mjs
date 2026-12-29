@@ -1,0 +1,241 @@
+// The open thread stays in «Ждут тебя»: the rule, its memory, and what the list and the menu make of it.
+import { afterEach, beforeEach, test } from 'node:test';
+import assert from 'node:assert/strict';
+import { DEFAULT_PREFS, inboxSections } from '../lib/model.ts';
+import { answered, buttonNames, load, mount, render, resetSdk, rowIds, sdk } from './helpers/render.mjs';
+
+const { createKeptStore, liveStates, useKeptThread } = await load('lib/kept-store.ts');
+const { SidebarList } = await load('components/sidebar-list.tsx');
+const { useHosts } = await load('hooks/useHosts.ts');
+const { createThreadOps } = await load('hooks/thread-ops.ts');
+const { undoStore } = await load('lib/undo-store.ts');
+const { setHostScope } = await load('lib/view-store.ts');
+const { DICTS } = await load('lib/i18n.ts');
+
+const NOW = Date.now();
+const thread = (id, over = {}) => ({
+  id, projectId: 'p1', parentThreadId: null, displayTitle: `Title ${id}`, latestAttentionAt: NOW, queuedWork: 'none', href: `#/${id}`,
+  status: 'idle', hasPendingInteraction: false, indicator: 'none', activity: { workflows: 0, backgroundAgents: 0, backgroundCommands: 0 },
+  isUnread: false, isArchived: false, host: null, createdAt: NOW, updatedAt: NOW, ...over,
+});
+const settled = () => new Promise((resolve) => setImmediate(resolve));
+
+/** One update of the list: what it shows for these states, then the commit. The commit must not change what was shown. */
+function step(store, states, activeId) {
+  const map = new Map(Object.entries(states));
+  const kept = store.kept(map, activeId);
+  store.commit(map, activeId);
+  assert.deepEqual(store.kept(map, activeId), kept, 'the commit asks for another render');
+  return kept;
+}
+
+test('kept: opened and read, it stays with its state; another thread lets it go for good', () => {
+  const store = createKeptStore();
+  assert.equal(step(store, { a: 'unread', b: 'done' }, null), null);
+  assert.equal(step(store, { a: 'unread', b: 'done' }, 'a'), null);
+  assert.deepEqual(step(store, { a: 'done', b: 'done' }, 'a'), { id: 'a', state: 'unread' });
+  assert.deepEqual(step(store, { a: 'done', b: 'done' }, 'a'), { id: 'a', state: 'unread' });
+  assert.equal(step(store, { a: 'done', b: 'done' }, 'b'), null);
+  assert.equal(step(store, { a: 'done', b: 'done' }, 'a'), null);
+});
+
+test('kept: a failed thread keeps its error', () => {
+  const store = createKeptStore();
+  step(store, { a: 'failed' }, 'a');
+  assert.deepEqual(step(store, { a: 'done' }, 'a'), { id: 'a', state: 'failed' });
+});
+
+test('kept: a screen without a thread is not another thread', () => {
+  const store = createKeptStore();
+  step(store, { a: 'unread' }, 'a');
+  assert.deepEqual(step(store, { a: 'done' }, null), { id: 'a', state: 'unread' });
+  assert.deepEqual(step(store, { a: 'done' }, 'a'), { id: 'a', state: 'unread' });
+});
+
+test('kept: a thread that never waited, or was read before it was opened, is not kept', () => {
+  const store = createKeptStore();
+  assert.equal(step(store, { a: 'done', b: 'unread' }, 'a'), null);
+  step(store, { a: 'done', b: 'done' }, 'a');
+  assert.equal(step(store, { a: 'done', b: 'done' }, 'b'), null);
+});
+
+test('kept: work, a question and «Позже» win, and the old state does not come back after them', () => {
+  for (const state of ['working', 'needs', 'postponed']) {
+    const store = createKeptStore();
+    step(store, { a: 'unread' }, 'a');
+    step(store, { a: 'done' }, 'a');
+    assert.equal(step(store, { a: state }, 'a'), null, state);
+    assert.equal(step(store, { a: 'done' }, 'a'), null, state);
+    step(store, { a: 'unread' }, 'a');
+    assert.deepEqual(step(store, { a: 'done' }, 'a'), { id: 'a', state: 'unread' }, state);
+  }
+});
+
+test('kept: a missing thread is not kept; back again (undo of the archive), it is', () => {
+  const store = createKeptStore();
+  step(store, { a: 'unread' }, 'a');
+  assert.equal(step(store, {}, 'a'), null);
+  assert.deepEqual(step(store, { a: 'done' }, 'a'), { id: 'a', state: 'unread' });
+  assert.deepEqual([...liveStates([thread('a', { isArchived: true }), thread('b')], DEFAULT_PREFS, NOW)], [['b', 'done']]);
+});
+
+test('kept: closed goes at once, undo puts it back', () => {
+  const store = createKeptStore();
+  step(store, { a: 'unread' }, 'a');
+  step(store, { a: 'done' }, 'a');
+  store.close('a');
+  assert.equal(step(store, { a: 'done' }, 'a'), null);
+  store.reopen('a');
+  assert.deepEqual(step(store, { a: 'done' }, 'a'), { id: 'a', state: 'unread' });
+});
+
+test('kept: closed before the read arrives, it does not come back; closing another thread changes nothing', () => {
+  const store = createKeptStore();
+  step(store, { a: 'unread', b: 'unread' }, 'a');
+  store.close('a');
+  step(store, { a: 'unread', b: 'unread' }, 'a');
+  assert.equal(step(store, { a: 'done', b: 'unread' }, 'a'), null);
+  store.close('b');
+  assert.equal(step(store, { a: 'done', b: 'unread' }, 'a'), null);
+  assert.equal(step(store, { a: 'done', b: 'done' }, 'a'), null);
+});
+
+test('kept: the closed flag ends with a new finish, or with another thread', () => {
+  const again = createKeptStore();
+  step(again, { a: 'unread' }, 'a');
+  again.close('a');
+  step(again, { a: 'done' }, 'a');
+  step(again, { a: 'unread' }, 'a');
+  assert.deepEqual(step(again, { a: 'done' }, 'a'), { id: 'a', state: 'unread' });
+
+  const switched = createKeptStore();
+  step(switched, { a: 'unread', b: 'done' }, 'a');
+  switched.close('a');
+  step(switched, { a: 'unread', b: 'done' }, 'b');
+  step(switched, { a: 'unread', b: 'done' }, 'a');
+  assert.deepEqual(step(switched, { a: 'done', b: 'done' }, 'a'), { id: 'a', state: 'unread' });
+});
+
+test('kept: closed from the header before the list saw it open (phone), it does not come back', () => {
+  const store = createKeptStore();
+  step(store, { a: 'unread', b: 'done' }, 'b');
+  store.close('a');
+  assert.equal(step(store, { a: 'done', b: 'done' }, 'a'), null);
+});
+
+test('kept: only close and undo announce a change; an ordinary commit does not', () => {
+  const store = createKeptStore();
+  let calls = 0;
+  store.subscribe(() => { calls += 1; });
+  step(store, { a: 'unread' }, 'a');
+  step(store, { a: 'done' }, 'a');
+  assert.deepEqual([calls, store.version()], [0, 0]);
+  store.close('a');
+  store.reopen('a');
+  store.reopen('a');
+  assert.deepEqual([calls, store.version()], [2, 2]);
+});
+
+test('inboxSections: the kept thread waits in its old place, in the project too, and leaves «Недавние»', () => {
+  const project = { id: 'p1', name: 'atlas' };
+  const rows = (read) => [thread('new', { isUnread: true, updatedAt: NOW + 2 }), thread('a', { isUnread: !read, updatedAt: NOW + 1 }), thread('old', { isUnread: true })];
+  const sections = (threads, kept) => inboxSections(threads, [project], DEFAULT_PREFS, '', new Set(), NOW, 0, kept);
+  const ids = (items) => items.map((item) => [item.thread.id, item.state]);
+  const before = sections(rows(false));
+  const after = sections(rows(true), { id: 'a', state: 'unread' });
+  assert.deepEqual(ids(after.waiting), [['new', 'unread'], ['a', 'unread'], ['old', 'unread']]);
+  assert.deepEqual(ids(after.waiting), ids(before.waiting));
+  assert.deepEqual(after.recent, []);
+  assert.deepEqual(ids(after.projects[0].rows), ids(before.projects[0].rows));
+  assert.deepEqual(ids(sections(rows(true), null).recent), [['a', 'done']]);
+  const busy = sections([thread('a', { status: 'active' })], { id: 'a', state: 'unread' });
+  assert.deepEqual([ids(busy.waiting), ids(busy.working)], [[], [['a', 'working']]]);
+});
+
+// The list itself. Each `list` call is a fresh mount, so the memory below also outlives the list, as on a phone.
+let cleanups = [];
+beforeEach(async () => {
+  resetSdk();
+  globalThis.window = new EventTarget();
+  globalThis.document = Object.assign(new EventTarget(), { visibilityState: 'hidden' });
+  sdk.projects = [{ id: 'p1', name: 'atlas' }];
+  sdk.rpc.prefs_get = answered(DEFAULT_PREFS);
+  sdk.settings.projectsCollapsed = true;
+  sdk.hosts = async () => ['home', 'studio'].map((id) => ({ id, name: id, status: 'connected', lastSeenAt: null }));
+  sdk.config = async () => ({ primaryHostId: 'home' });
+  const stop = mount(() => (useHosts(), null));
+  await settled();
+  stop();
+});
+afterEach(() => {
+  for (const cleanup of cleanups) cleanup();
+  cleanups = [];
+  undoStore.dismiss();
+  setHostScope(null);
+  delete globalThis.window;
+  delete globalThis.document;
+});
+
+const props = (activeThreadId) => ({ activeThreadId, activeProjectId: null, isCompactViewport: false, onNavigate() {}, searchQuery: '' });
+function list(threads, activeThreadId) {
+  sdk.threads = threads;
+  const html = render(SidebarList, props(activeThreadId));
+  cleanups.push(mount(SidebarList, props(activeThreadId)));
+  return html;
+}
+
+test('SidebarList: the open thread stays after it is read, «Закрыть» works on it, undo returns it', () => {
+  const read = [thread('k1'), thread('k2')];
+  assert.deepEqual(rowIds(list([thread('k1', { isUnread: true }), thread('k2')], null)), ['k1']);
+  const html = list(read, 'k1');
+  assert.deepEqual(rowIds(html), ['k1']);
+  assert.ok(buttonNames(html).includes('Закрыть'));
+
+  const ops = createThreadOps({
+    sdk: { threads: { markRead: async () => {}, markUnread: async () => {} } }, update() {}, thread: (id) => read.find((row) => row.id === id),
+    prefs: () => DEFAULT_PREFS, t: DICTS.ru, report() {},
+  });
+  assert.equal(ops.canClose('k1'), true);
+  assert.equal(ops.canClose('k2'), false);
+  ops.close('k1');
+  assert.equal(ops.canClose('k1'), false);
+  assert.deepEqual(rowIds(list(read, 'k1')), []);
+  undoStore.undo();
+  assert.equal(ops.canClose('k1'), true);
+  assert.deepEqual(rowIds(list(read, 'k1')), ['k1']);
+  assert.deepEqual(rowIds(list(read, 'k2')), []);
+  assert.equal(ops.canClose('k1'), false);
+});
+
+test('SidebarList: closed while still unread, the thread leaves when the read arrives', () => {
+  const unread = thread('k3', { isUnread: true });
+  list([unread], 'k3');
+  const ops = createThreadOps({
+    sdk: { threads: { markRead: async () => {} } }, update() {}, thread: () => unread, prefs: () => DEFAULT_PREFS, t: DICTS.ru, report() {},
+  });
+  ops.close('k3');
+  assert.deepEqual(rowIds(list([unread], 'k3')), ['k3']);
+  assert.deepEqual(rowIds(list([thread('k3')], 'k3')), []);
+});
+
+test('SidebarList: a machine tab that hides the open thread does not forget it', () => {
+  list([thread('k6', { isUnread: true })], 'k6');
+  setHostScope('studio');
+  assert.deepEqual(rowIds(list([thread('k6')], 'k6')), []);
+  setHostScope(null);
+  assert.deepEqual(rowIds(list([thread('k6')], 'k6')), ['k6']);
+});
+
+test('useKeptThread: nothing loaded yet leaves the memory alone', () => {
+  let kept;
+  const Probe = ({ states, active }) => {
+    kept = useKeptThread(states, active);
+    return null;
+  };
+  const show = (states, active) => cleanups.push(mount(Probe, { states, active }));
+  show(new Map([['k4', 'unread']]), 'k4');
+  show(null, 'k5');
+  assert.equal(kept, null);
+  show(new Map([['k4', 'done']]), null);
+  assert.deepEqual(kept, { id: 'k4', state: 'unread' });
+});

@@ -71,7 +71,7 @@ export default async function plugin(bb: BbPluginApi) {
       type: "number",
       label: "Threads in an open project / Тредов в открытом проекте",
       description:
-        "Quiet (done) threads an expanded project shows before «More», 0–50. / Спокойных (done) тредов в раскрытом проекте до «Ещё», 0–50.",
+        "Quiet (done) threads an expanded project shows before «More», 0–50; the archive uses the same limit. / Спокойных (done) тредов в раскрытом проекте до «Ещё», 0–50; в архиве лимит тот же.",
       experimental_schema: limitSchema("projectVisible"),
       default: LIMIT_DEFAULTS.projectVisible,
     },

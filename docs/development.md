@@ -30,6 +30,7 @@ bb plugin install "$PWD"   # after changes: bb plugin reload inbox-sidebar
 | `lib/nav.ts` | List keys and focus moves |
 | `lib/thread-actions.ts`, `lib/menu-tips.ts` | Items in bb's thread menu and their tooltips |
 | `lib/undo-store.ts`, `lib/view-store.ts`, `lib/style-store.ts` | State shared between surfaces |
+| `lib/kept-store.ts` | Keeps the open thread in Waiting for you after it is read |
 | `lib/i18n.ts` | English and Russian strings |
 | `hooks/` | React hooks: preferences, limits, language, machines, second laptop, thread actions |
 | `components/` | React components |

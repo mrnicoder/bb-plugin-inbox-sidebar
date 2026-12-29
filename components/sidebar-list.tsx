@@ -14,8 +14,9 @@ import type { Host, HostCounts } from "../lib/hosts.ts";
 import type { Dict } from "../lib/i18n.ts";
 import { useLimits } from "../hooks/useLimits.ts";
 import { useT } from "../hooks/useT.ts";
-import { inboxSections, moveProject, moveThread, projectChips, toggleExpanded, toggleHidden, togglePinned } from "../lib/model.ts";
-import type { ProjectChip, ProjectSection, SectionId, SectionItem, SidebarPrefs, ThreadLike } from "../lib/model.ts";
+import { containsThread, inboxSections, moveProject, moveThread, projectChips, toggleExpanded, toggleHidden, togglePinned } from "../lib/model.ts";
+import type { ProjectChip, ProjectSection, SectionId, SectionItem, SidebarPrefs, ThreadLike, TreeNode } from "../lib/model.ts";
+import { liveStates, useKeptThread } from "../lib/kept-store.ts";
 import { PEER_PERSONAL, aliasHost, mergeHosts, mergeProjects, peerRows } from "../lib/peer.ts";
 import { isTypingTarget, listKeyAction, stepIndex } from "../lib/nav.ts";
 import { cn } from "@/lib/utils";
@@ -73,6 +74,21 @@ function HostTabs({ hosts, scope, totalAttention, counts, onPick, t }: {
           </button>
         );
       })}
+    </div>
+  );
+}
+
+/** The threads of an open project in the archive view. */
+export function ArchivedRows({ rows, ctx }: { rows: readonly TreeNode[]; ctx: RowContext }) {
+  const { projectVisible } = useLimits();
+  return (
+    <div className="pl-3">
+      <CappedRows
+        items={rows}
+        visible={projectVisible}
+        keep={(node) => containsThread(node, ctx.activeThreadId)}
+        render={(node) => <TreeRow key={node.thread.id} node={node} ctx={ctx} />}
+      />
     </div>
   );
 }
@@ -204,10 +220,15 @@ export function SidebarList({ activeThreadId, onNavigate, isCompactViewport }: P
     [sdk, update, run, t, stopServer.mutate],
   );
 
+  const states = useMemo(
+    () => (prefs === null || data.status !== "ready" ? null : liveStates(threads, prefs, now)),
+    [threads, prefs, data.status, now],
+  );
+  const kept = useKeptThread(states, activeThreadId);
   const scopedThreads = useMemo(() => scopeThreads(threads, hostScope, primaryHostId), [threads, hostScope, primaryHostId]);
   const sections = useMemo(
-    () => (prefs === null ? null : inboxSections(scopedThreads, projects, prefs, filter, draftIds, now, projectVisible)),
-    [scopedThreads, projects, prefs, filter, draftIds, now, projectVisible],
+    () => (prefs === null ? null : inboxSections(scopedThreads, projects, prefs, filter, draftIds, now, projectVisible, kept)),
+    [scopedThreads, projects, prefs, filter, draftIds, now, projectVisible, kept],
   );
   const multipleHosts = hosts.length >= 2;
   const hostCounts = useMemo(
@@ -382,13 +403,7 @@ export function SidebarList({ activeThreadId, onNavigate, isCompactViewport }: P
                   <span className="min-w-0 flex-1 truncate">{entry.project.name}</span>
                   <span className="shrink-0 text-xs text-sidebar-foreground/70">{entry.count}</span>
                 </button>
-                {open ? (
-                  <div className="flex flex-col gap-0.5 pl-3">
-                    {entry.rows.map((node) => (
-                      <TreeRow key={node.thread.id} node={node} ctx={ctx} />
-                    ))}
-                  </div>
-                ) : null}
+                {open ? <ArchivedRows rows={entry.rows} ctx={ctx} /> : null}
               </section>
             );
           })}

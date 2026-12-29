@@ -5,9 +5,9 @@ import { DEFAULT_PREFS, inboxSections, projectChips, threadState } from '../lib/
 import { answered, buttonNames, buttons, createElement, failed, load, loading, render, resetSdk, rowIds, sdk, textOf } from './helpers/render.mjs';
 
 const { CollapsibleSection } = await load('components/collapsible-section.tsx');
-const { CappedRows } = await load('components/more-row.tsx');
+const { CappedRows, cappedRows } = await load('components/more-row.tsx');
 const { ProjectGroup } = await load('components/project-group.tsx');
-const { SidebarList } = await load('components/sidebar-list.tsx');
+const { ArchivedRows, SidebarList } = await load('components/sidebar-list.tsx');
 const { StyleOverlay } = await load('components/style-overlay.tsx');
 const { ThreadRow, ThreadRowLayout, TreeRow } = await load('components/thread-row.tsx');
 const { usePeer } = await load('hooks/usePeer.ts');
@@ -48,8 +48,8 @@ const classesOf = (html, name) => {
 };
 
 const project = { id: 'p1', name: 'atlas' };
-function projectGroup(threads, over = {}) {
-  const [section] = inboxSections(threads, [project], DEFAULT_PREFS, '', new Set(), NOW).projects;
+function projectGroup(threads, over = {}, visible = undefined) {
+  const [section] = inboxSections(threads, [project], DEFAULT_PREFS, '', new Set(), NOW, visible).projects;
   return render(ProjectGroup, {
     section, chip: projectChips([project], DEFAULT_PREFS).get('p1'), expanded: true, ctx: context(),
     onToggleExpanded: noop, onNewThread: noop, onTogglePinned: noop, onStyle: noop, onMoveThread: noop, onToggleHidden: noop, ...over,
@@ -226,6 +226,36 @@ test('ProjectGroup renders rows and «Ещё N» only while expanded', () => {
   assert.ok(!buttonNames(projectGroup(threads.slice(0, 3))).some((name) => /^Ещё \d/.test(name)));
 });
 
+test('ProjectGroup shows the open thread right after the cap, counts the rest and never shows it twice', () => {
+  const threads = Array.from({ length: 9 }, (_, i) => thread(`t${i}`, { updatedAt: NOW - i }));
+  const group = (activeThreadId, over) => projectGroup(threads, { ctx: context({ activeThreadId }), ...over }, 5);
+  assert.deepEqual(rowIds(group('t7')), ['t0', 't1', 't2', 't3', 't4', 't7']);
+  assert.equal(buttonNames(group('t7')).at(-1), 'Ещё 3');
+  for (const active of [null, 't2', 'elsewhere']) {
+    assert.deepEqual(rowIds(group(active)), ['t0', 't1', 't2', 't3', 't4']);
+    assert.equal(buttonNames(group(active)).at(-1), 'Ещё 4');
+  }
+  assert.deepEqual(rowIds(group('t7', { expanded: false })), []);
+});
+
+test('ProjectGroup shows the root whose nested child is open', () => {
+  const threads = [
+    ...Array.from({ length: 5 }, (_, i) => thread(`t${i}`, { updatedAt: NOW - i })),
+    thread('kid', { parentThreadId: 't4' }), thread('grandkid', { parentThreadId: 'kid' }),
+  ];
+  assert.deepEqual(rowIds(projectGroup(threads, { ctx: context({ activeThreadId: 'grandkid' }) })), ['t0', 't1', 't2', 't4']);
+});
+
+test('an archived project stops at the project limit and shows the open thread', () => {
+  const threads = Array.from({ length: 8 }, (_, i) => thread(`t${i}`, { isArchived: true, updatedAt: NOW - i }));
+  const [entry] = inboxSections(threads, [project], DEFAULT_PREFS, '', new Set(), NOW).archivedProjects;
+  const rows = (activeThreadId) => render(ArchivedRows, { rows: entry.rows, ctx: context({ activeThreadId }) });
+  assert.deepEqual(rowIds(rows(null)), ['t0', 't1', 't2']);
+  assert.equal(buttonNames(rows(null)).at(-1), 'Ещё 5');
+  assert.deepEqual(rowIds(rows('t6')), ['t0', 't1', 't2', 't6']);
+  assert.equal(buttonNames(rows('t6')).at(-1), 'Ещё 4');
+});
+
 test('CollapsibleSection counts its rows in the header and renders them only while open', () => {
   const section = (open) => render(CollapsibleSection, { title: 'Работают', count: 2, open, onToggle: noop }, createElement('p', null, 'child'));
   assert.deepEqual(buttons(section(true)), [{ name: '▾ Работают · 2', expanded: 'true' }]);
@@ -244,6 +274,20 @@ test('CappedRows stops at the limit from the settings and says how many are left
   assert.deepEqual(buttonNames(list()), ['Ещё 8']);
   sdk.settings.sectionVisible = 13;
   assert.deepEqual(buttonNames(list()), []);
+});
+
+test('CappedRows: «Ещё» brings a full step of new rows, and the kept row then stands in its place once', () => {
+  const items = Array.from({ length: 9 }, (_, i) => i);
+  const page = (extra, kept) => {
+    const { rows, left } = cappedRows(items, 5, extra, (i) => i === kept);
+    return [rows.join(''), left];
+  };
+  assert.deepEqual(page(0, 7), ['012347', 3]);
+  assert.deepEqual(page(1, 7), ['0123457', 2]);
+  assert.deepEqual(page(1, 5), ['0123456', 2]);
+  assert.deepEqual(page(3, 7), ['012345678', 0]);
+  assert.deepEqual(page(10, 7), ['012345678', 0]);
+  assert.deepEqual(page(0, 2), ['01234', 4]);
 });
 
 test('the language setting changes the accessible names', () => {

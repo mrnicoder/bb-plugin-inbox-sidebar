@@ -34,7 +34,7 @@ The same demo as [video](docs/demo.mp4), 82 seconds. Projects and threads in it 
 
 | Section | What lands there |
 |---|---|
-| **Waiting for you** | The agent asks a question or needs an approval, the turn failed, or the thread finished and you have not read it. Postponed threads wait at the bottom with a clock. |
+| **Waiting for you** | The agent asks a question or needs an approval, the turn failed, or the thread finished and you have not read it. Postponed threads wait at the bottom with a clock. A finished or failed thread you open stays here until you open another one. |
 | **Drafts** | You typed a message and did not send it, or a message waits in bb's queue. |
 | **Working** | The agent runs a turn, a background command, a subagent or a workflow. |
 | **Servers** | The thread is quiet, but a server it started still listens on a port. |
@@ -88,7 +88,7 @@ The plugin also replaces the title at the top of an open thread. From left to ri
 | **2** | **+** | Starts a new thread in the same project. |
 | **3** | Thread title | Click to rename the thread. `Enter` or a click elsewhere saves, `Esc` cancels. |
 | **4** | Agent logo | Shows which agent provider runs this thread. Hover to read its name. |
-| **5** | **⋯** | Opens the thread menu: bb's own actions plus **Later**, **Close** and **Project icon and colour**. **Close** is there while the thread is unread, failed or postponed. |
+| **5** | **⋯** | Opens the thread menu: bb's own actions plus **Later**, **Close** and **Project icon and colour**. **Close** is there while the thread is unread, failed or postponed, and while it stays in Waiting for you after you opened it. |
 
 Rename a thread without leaving it:
 
@@ -138,7 +138,7 @@ Open the plugin's icon in bb's left rail. Changes apply at once, and every field
 | Setting | Values | Default | What changes |
 |---|---|---|---|
 | Language | Auto, English, Русский | Auto | Auto follows your browser. |
-| Threads in an open project | 0–50 | 3 | Finished threads fill the project up to this number before **More**. Threads that wait or work always show and count towards it. |
+| Threads in an open project | 0–50 | 3 | Finished threads fill the project up to this number before **More**. Threads that wait or work always show and count towards it. The open thread always shows, even past the limit. The archive uses the same limit. |
 | Rows in a section | 1–200 | 10 | Rows in Waiting for you, Working and the like before **More**. |
 | Rows in Recent | 1–200 | 5 | The same, for Recent only. |
 | «More» step | 1–200 | 10 | Rows that each **More** click adds. |
@@ -179,7 +179,7 @@ bb plugin install inbox-sidebar
 Straight from GitHub, with updates:
 
 ```bash
-bb plugin install "git:https://github.com/mrnicoder/bb-plugin-inbox-sidebar@semver:^0.3.0"
+bb plugin install "git:https://github.com/mrnicoder/bb-plugin-inbox-sidebar@semver:^0.4.0"
 ```
 
 bb switches to the first thread-list plugin you install. If you have several, choose this one:
