@@ -15,6 +15,8 @@ test('every installed bb provider maps to its official icon', () => {
   assert.equal(resolveProviderIconKey({ id: 'acp-gemini-google', displayName: 'Google (подписка)' }), 'gemini');
   assert.equal(resolveProviderIconKey({ id: 'acp-opencode', displayName: 'opencode' }), 'opencode');
   assert.equal(resolveProviderIconKey({ id: 'acp-grok', displayName: 'Grok Build' }), 'grok');
+  // bb renamed the opencode connection: the name «OpenRouter» wins over the id.
+  assert.equal(resolveProviderIconKey({ id: 'acp-opencode', displayName: 'OpenRouter' }), 'openrouter');
 });
 
 test('fuzzy keyword rules cover ACP and custom providers without short-token false positives', () => {

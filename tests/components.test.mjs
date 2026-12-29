@@ -483,7 +483,7 @@ test('settings, provider icons: a pick from the catalog is stored, «Авто» 
   page.click('deepseek-api');
   page.show({});
   assert.deepEqual(page.state.prefs.providerIcons, { mystery: 'deepseek-api' });
-  assert.ok(textOf(page.html()).includes('вручную'));
+  for (const tag of ['вручную', 'бейдж API', 'ч/б по теме']) assert.ok(!page.html().includes(`>${tag}</span>`), tag);
   assert.equal(page.attributes('button', 'deepseek-api'), undefined); // the picker is closed again
   page.click('Выбрать иконку: Mystery');
   assert.match(page.attributes('button', 'deepseek-api'), /aria-pressed="true"/);
@@ -500,16 +500,39 @@ test('settings, provider icons: a pick from the catalog is stored, «Авто» 
   assert.equal(page.state.saved.at(-1).highlightStrength, null);
 });
 
-test('settings, icon catalog: both variants of a brand stand side by side; the search narrows it', (t) => {
+/** The brand cells of the catalog (or of an open picker) on the screen: what stands in the first and in the second place. */
+const brandCells = (page, scope) => [...page.document.querySelector(scope).querySelectorAll('[data-brand]')]
+  .map((brand) => brand.childNodes.map((child) => child.attributes.get('title') ?? ''));
+
+test('settings, icon catalog: the API variant stands under its brand; the search keeps the places', (t) => {
   const page = settingsPage(t);
   const titles = () => [...page.html().matchAll(/<div class="[^"]*" title="([^"]*)"/g)].map((match) => match[1]);
+  const scope = `section[aria-label="Все поддерживаемые иконки (${PROVIDER_ICON_VARIANTS.size})"]`;
   assert.deepEqual(titles(), [...PROVIDER_ICON_VARIANTS.keys()]);
-  assert.equal(titles()[titles().indexOf('openai') + 1], 'openai-api');
+  const cells = brandCells(page, scope);
+  assert.deepEqual(cells.slice(0, 3), [['claude', 'claude-api'], ['openai', 'openai-api'], ['antigravity']]);
+  assert.match(page.document.querySelector(`${scope} [data-brand]`).attributes.get('class'), /\bflex-col\b/);
   page.type('Найти иконку', 'Codex');
-  assert.deepEqual(titles(), ['openai', 'openai-api']);
+  assert.deepEqual(brandCells(page, scope), [['openai', 'openai-api']]);
+  page.type('Найти иконку', 'claude api');
+  assert.deepEqual(brandCells(page, scope), [['', 'claude-api']]); // the API icon does not move up
   page.type('Найти иконку', 'ничего такого');
   assert.deepEqual(titles(), []);
   assert.ok(textOf(page.html()).includes('Ничего не найдено'));
+});
+
+test('settings, icon picker: one brand per row, the API variant on the right, «Авто» in its own row', (t) => {
+  sdk.providers = [{ id: 'mystery', displayName: 'Mystery' }];
+  const page = settingsPage(t);
+  page.click('Выбрать иконку: Mystery');
+  const scope = 'section[aria-label="Иконки провайдеров"]';
+  const rows = brandCells(page, scope);
+  assert.deepEqual(rows.slice(0, 3), [['claude', 'claude-api'], ['openai', 'openai-api'], ['antigravity', '']]);
+  assert.ok(rows.every((row) => row.length === 2));
+  assert.match(page.document.querySelector(`${scope} [data-brand]`).attributes.get('class'), /\bgrid-cols-2\b/);
+  const auto = [...page.document.querySelectorAll(`${scope} button`)].find((button) => button.html.endsWith('>Авто</button>'));
+  assert.equal(auto.closest('[data-brand]'), null);
+  assert.ok(!auto.parentNode.attributes.get('class').includes('grid-cols'));
 });
 
 /** A project of t0..t8 with five rows and `active` open, on the screen; drops change its order as in the list. */

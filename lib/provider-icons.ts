@@ -180,6 +180,8 @@ const KEYWORD_RULES: ReadonlyArray<readonly [RegExp, ProviderIconKey]> = [
 
 /** Returns the icon key for a bb provider, or null to fall back to bb’s built-in ProviderIcon. */
 export function resolveProviderIconKey(provider: ProviderLike): ProviderIconKey | null {
+  // bb keeps the id `acp-opencode` for a connection it now calls «OpenRouter»: that name is the brand.
+  if (provider.displayName?.trim().toLowerCase() === "openrouter") return "openrouter";
   const lowerId = provider.id.toLowerCase();
   const exact = EXACT_ID_MAP[lowerId];
   if (exact !== undefined) return exact;

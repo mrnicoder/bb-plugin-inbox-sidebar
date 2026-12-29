@@ -14,8 +14,7 @@ import {
   collapsedKey, moveSection, orderedSections, setProviderIcon, toggleSection,
 } from "../lib/model.ts";
 import type { CollapsedKey, HighlightStrength, LimitKey } from "../lib/model.ts";
-import type { ProviderIconEntry } from "../lib/provider-icons.ts";
-import { PROVIDER_ICON_ENTRIES, PROVIDER_ICON_VARIANTS, providerIcon } from "../lib/provider-icons.ts";
+import { PROVIDER_ICON_VARIANTS } from "../lib/provider-icons.ts";
 import { HighlightPreview } from "./highlight-preview.tsx";
 import { IconCatalog } from "./icon-catalog.tsx";
 import { ColoredProviderIcon } from "./provider-icon.tsx";
@@ -158,14 +157,6 @@ export function SettingsPage() {
     prefs.hiddenSections.length > 0 || SECTION_IDS.some((id, index) => sections[index] !== id || limits.collapsed[id] !== SECTION_COLLAPSED_DEFAULTS[id]);
   const resetSections = () => update((p) => ({ ...p, sectionOrder: [], hiddenSections: [] }));
   const anyChanged = sectionsChanged || Object.keys(prefs.providerIcons).length > 0 || limits.highlightStrength !== "normal" || LIMIT_KEYS.some((key) => limits[key] !== LIMIT_DEFAULTS[key]) || !limits.highlightCurrentProject || !limits.highlightCurrentThread || !limits.coloredProviderIcons || language !== "auto";
-  const providerTag = (provider: (typeof providers)[number]): string | null => {
-    if (prefs.providerIcons[provider.id] !== undefined) return t.settingsProviderIconsManualTag;
-    const icon = providerIcon(provider);
-    if (icon === null) return null;
-    if (icon.api) return t.settingsProviderIconsApiTag;
-    const entry: ProviderIconEntry = PROVIDER_ICON_ENTRIES[icon.key];
-    return entry.fill === "currentColor" ? t.settingsProviderIconsAdaptiveTag : null;
-  };
   const prefsAlert = prefsError === null ? null : (
     <span role="alert" className="text-xs text-destructive">
       {prefsError}
@@ -335,7 +326,6 @@ export function SettingsPage() {
               <div className="flex flex-col gap-1.5">
                 {providers.map((provider) => {
                   const picked = prefs.providerIcons[provider.id];
-                  const tag = providerTag(provider);
                   const open = picking === provider.id;
                   return (
                   <Fragment key={provider.id}>
@@ -346,7 +336,6 @@ export function SettingsPage() {
                     <span aria-hidden="true" className="text-muted-foreground">→</span>
                     <ColoredProviderIcon provider={provider} picked={picked} className="size-5" />
                     <span className="min-w-0 flex-1 break-words">{provider.displayName}</span>
-                    {tag === null ? null : <span className={cn("shrink-0", hintText)}>{tag}</span>}
                     <button
                       type="button"
                       aria-label={t.settingsProviderIconsPickFor(provider.displayName)}
