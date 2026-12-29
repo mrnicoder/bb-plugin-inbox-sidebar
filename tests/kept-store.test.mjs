@@ -9,7 +9,7 @@ const { SidebarList } = await load('components/sidebar-list.tsx');
 const { useHosts } = await load('hooks/useHosts.ts');
 const { createThreadOps } = await load('hooks/thread-ops.ts');
 const { undoStore } = await load('lib/undo-store.ts');
-const { setHostScope } = await load('lib/view-store.ts');
+const { setHostScope, toggleChildren } = await load('lib/view-store.ts');
 const { DICTS } = await load('lib/i18n.ts');
 const { change, live } = await import('./helpers/live.mjs');
 const { CommandHost, registerCommands } = await load('components/command-host.tsx');
@@ -199,7 +199,7 @@ test('kept: close, undo and a commit that opens another thread announce a change
   assert.deepEqual([calls, store.version()], [4, 4]);
 });
 
-test('inboxSections: the kept thread waits in its old place, in the project too, and leaves «Недавние»', () => {
+test('inboxSections: the kept thread waits in its old place, in the project too, and keeps its state in «Недавние»', () => {
   const project = { id: 'p1', name: 'atlas' };
   const rows = (read) => [thread('new', { isUnread: true, updatedAt: NOW + 2 }), thread('a', { isUnread: !read, updatedAt: NOW + 1 }), thread('old', { isUnread: true })];
   const sections = (threads, kept) => inboxSections(threads, [project], DEFAULT_PREFS, '', new Set(), NOW, 0, kept);
@@ -208,9 +208,9 @@ test('inboxSections: the kept thread waits in its old place, in the project too,
   const after = sections(rows(true), { id: 'a', state: 'unread' });
   assert.deepEqual(ids(after.waiting), [['new', 'unread'], ['a', 'unread'], ['old', 'unread']]);
   assert.deepEqual(ids(after.waiting), ids(before.waiting));
-  assert.deepEqual(after.recent, []);
+  assert.deepEqual(ids(after.recent), [['new', 'unread'], ['a', 'unread'], ['old', 'unread']]);
   assert.deepEqual(ids(after.projects[0].rows), ids(before.projects[0].rows));
-  assert.deepEqual(ids(sections(rows(true), null).recent), [['a', 'done']]);
+  assert.deepEqual(ids(sections(rows(true), null).recent), [['new', 'unread'], ['a', 'done'], ['old', 'unread']]);
   const busy = sections([thread('a', { status: 'active' })], { id: 'a', state: 'unread' });
   assert.deepEqual([ids(busy.waiting), ids(busy.working)], [[], [['a', 'working']]]);
 });
@@ -449,4 +449,102 @@ test('SidebarList: a parent cycle does not hang, a collapsed project stays colla
   const view = screen(SidebarList, props('c0'));
   assert.deepEqual(rowIds(view.html()), []);
   assert.equal(buttons(view.html()).find((button) => button.name.startsWith('atlas')).expanded, 'false');
+});
+
+/** The part of the list under this section header. */
+const sectionOf = (view, title) => view.document.querySelectorAll('section').find((node) => node.firstChild.html.includes(` ${title}`));
+
+test('SidebarList: a waiting thread has the same status icon in «Недавние» as in «Ждут тебя»', () => {
+  sdk.settings.recentCollapsed = false;
+  sdk.rpc.prefs_get = answered({ ...DEFAULT_PREFS, postponed: { i4: { at: NOW, until: null } } });
+  sdk.threads = [thread('i1', { hasPendingInteraction: true }), thread('i2', { status: 'error' }), unread('i3'), unread('i4'), thread('i5')];
+  const view = screen(SidebarList, props(null));
+  const icons = (title) => Object.fromEntries(sectionOf(view, title).querySelectorAll('[data-bbs-row]').map((row) => [row.dataset.threadId, row.querySelector('a').firstChild.html]));
+  const { i5, ...recent } = icons('Недавние');
+  assert.deepEqual(recent, icons('Ждут тебя'));
+  assert.deepEqual(Object.values(recent).map((html) => /bbs-s-(\w+)/.exec(html)[1]), ['needs', 'failed', 'unread', 'postponed']);
+  assert.equal(new Set([i5, ...Object.values(recent)]).size, 5);
+});
+
+/** Archives the thread with the button of its row in this section; the section and the thread that then have the focus. */
+function archiveFrom(t, title, id) {
+  const frames = [];
+  t.mock.method(globalThis, 'requestAnimationFrame', (run) => frames.push(run));
+  const view = screen(SidebarList, props(null));
+  Object.defineProperty(document, 'activeElement', { configurable: true, get: () => view.document.activeElement });
+  document.querySelector = (selector) => view.document.querySelector(selector);
+  view.press(sectionOf(view, title).querySelector(`[data-thread-id="${id}"] button[aria-label="В архив"]`));
+  sdk.threads = sdk.threads.filter((row) => row.id !== id);
+  view.show(props(null));
+  while (frames.length > 0) frames.shift()();
+  const link = document.activeElement;
+  assert.equal(link?.nodeName, 'a');
+  const place = ['Ждут тебя', 'Недавние', 'Проекты'].find((name) => sectionOf(view, name)?.querySelectorAll('a').includes(link));
+  return [place, link.closest('[data-bbs-row]').dataset.threadId];
+}
+
+test('focus: after a row leaves, it stays in the section of the action, though the neighbour has rows in others', (t) => {
+  globalThis.requestAnimationFrame ??= () => 0;
+  globalThis.CSS ??= { escape: (text) => text };
+  Object.assign(sdk.settings, { recentCollapsed: false, projectsCollapsed: false });
+  sdk.rpc.prefs_get = answered({ ...DEFAULT_PREFS, expanded: ['p1'] });
+  const at = (order) => ({ latestAttentionAt: NOW - order, updatedAt: NOW - order });
+  // The neighbour f2 waits, so it has a row in all three sections.
+  sdk.threads = [thread('f1', at(1)), unread('f2', at(2))];
+  assert.deepEqual(archiveFrom(t, 'Недавние', 'f1'), ['Недавние', 'f2']);
+  // The last row of «Ждут тебя»: the next one on the screen is f2 in «Недавние».
+  sdk.threads = [unread('f2', at(1)), unread('f3', at(2))];
+  assert.deepEqual(archiveFrom(t, 'Ждут тебя', 'f3'), ['Ждут тебя', 'f2']);
+  // The child of an archived parent becomes a root: its row is a new element.
+  toggleChildren('f4');
+  sdk.threads = [thread('f4', at(1)), unread('f5', { ...at(2), parentThreadId: 'f4' })];
+  assert.deepEqual(archiveFrom(t, 'Проекты', 'f4'), ['Проекты', 'f5']);
+  // Nothing of the neighbour in «Недавние» (past its cap): the row below, not the one at the top.
+  sdk.settings.recentVisible = 1;
+  sdk.threads = [thread('f6', at(1)), thread('f7', at(2)), unread('f8', { ...at(3), updatedAt: NOW })];
+  assert.deepEqual(archiveFrom(t, 'Недавние', 'f6'), ['Проекты', 'f8']);
+});
+
+/** The header of project p1: highlighted, bold and named current together, or none of these. */
+function highlighted(view) {
+  const button = view.document.querySelectorAll('button').find((node) => node.attributes.has('aria-expanded') && node.html.includes('>atlas<'));
+  const marks = [button.attributes.get('aria-current') === 'true', button.html.includes('font-semibold'), button.parentNode.attributes.get('class').includes('bbs-project-current')];
+  assert.equal(new Set(marks).size, 1);
+  return marks[0];
+}
+
+test('SidebarList: the project of the open thread stays highlighted when the filter hides the thread', async () => {
+  sdk.settings.projectsCollapsed = false;
+  sdk.projects = [{ id: 'p1', name: 'atlas' }, { id: 'p2', name: 'borealis' }];
+  sdk.threads = [thread('g1'), thread('g2'), thread('g3', { projectId: 'p2' })];
+  const view = screen(SidebarList, props('g1'));
+  const filter = async (text) => {
+    view.type(DICTS.ru.filterLabel, text);
+    await change(() => new Promise((resolve) => setTimeout(resolve, 200)));
+  };
+  await filter('Title g2');
+  assert.ok(!rowIds(view.html()).includes('g1') && rowIds(view.html()).includes('g2'));
+  assert.equal(highlighted(view), true);
+  for (const id of ['g3', null, 'unknown']) {
+    view.show(props(id));
+    assert.equal(highlighted(view), false, String(id));
+  }
+  sdk.threads = [thread('g1', { isArchived: true }), thread('g2')];
+  view.show(props('g1'));
+  assert.equal(highlighted(view), false);
+});
+
+test('SidebarList: a machine tab that hides the open thread keeps the highlight, without the single row; the setting turns both off', () => {
+  sdk.settings.projectsCollapsed = false;
+  const on = (id) => ({ host: { id, name: id } });
+  sdk.threads = [thread('m1', on('home')), thread('m2', on('studio'))];
+  const view = screen(SidebarList, props('m1'));
+  assert.deepEqual([rowIds(view.html()), highlighted(view)], [['m1'], true]);
+  change(() => setHostScope('studio'));
+  assert.deepEqual([rowIds(view.html()), highlighted(view)], [[], true]);
+  sdk.settings.highlightCurrentProject = false;
+  view.show(props('m1'));
+  assert.deepEqual([rowIds(view.html()), highlighted(view)], [[], false]);
+  change(() => setHostScope(null));
+  assert.deepEqual([rowIds(view.html()), highlighted(view)], [[], false]);
 });

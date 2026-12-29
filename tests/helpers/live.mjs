@@ -1,5 +1,5 @@
 // Keeps a component mounted in React's real client renderer over a tiny fake DOM: store updates, effects and handlers run as in bb.
-// No layout, focus or event dispatch: `click` and `drop` call the handlers React attached to the element.
+// No layout or event dispatch: `click`, `press`, `type` and `drop` call the handlers React attached to the element.
 import { createRequire } from 'node:module';
 import { createElement } from './render.mjs';
 
@@ -8,6 +8,17 @@ const { act } = require('react');
 const { createRoot } = require('react-dom/client');
 
 const escape = (text) => String(text).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+/** `tag`, `.class`, `[name]` and `[name="value"]`, joined or not: all the plugin asks for. */
+function matches(node, selector) {
+  if (node.nodeType !== 1) return false;
+  return selector.match(/\[[^\]]*\]|\.[\w-]+|\w+/g).every((part) => {
+    if (part[0] === '.') return (node.attributes.get('class') ?? '').split(' ').includes(part.slice(1));
+    if (part[0] !== '[') return node.nodeName === part;
+    const [, name, value] = /^\[([\w-]+)(?:="(.*)")?\]$/.exec(part);
+    return node.attributes.has(name) && (value === undefined || node.attributes.get(name) === value);
+  });
+}
 
 class FakeNode {
   constructor(nodeType, nodeName, ownerDocument) {
@@ -34,6 +45,15 @@ class FakeNode {
   removeAttribute(name) { this.attributes.delete(name); }
   addEventListener() {}
   removeEventListener() {}
+  get isConnected() { return this.nodeType === 9 || (this.parentNode?.isConnected ?? false); }
+  get dataset() { return { threadId: this.attributes.get('data-thread-id') }; }
+  closest(selector) { return matches(this, selector) ? this : (this.parentNode?.closest(selector) ?? null); }
+  /** Selectors split by a space mean «inside», as in CSS. */
+  querySelectorAll(selector) {
+    return selector.split(/ (?![^[]*\])/).reduce((nodes, part) => [...new Set(nodes.flatMap((node) => node.all().slice(1).filter((inner) => matches(inner, part))))], [this]);
+  }
+  querySelector(selector) { return this.querySelectorAll(selector)[0] ?? null; }
+  focus() { this.ownerDocument.focused = this; }
   getBoundingClientRect() { return { top: 0, height: 20 }; }
   get html() {
     if (this.nodeType === 3) return escape(this.nodeValue);
@@ -45,6 +65,8 @@ class FakeNode {
 
 function fakeDocument() {
   const document = new FakeNode(9, '#document', null);
+  // As in a browser, an element that left the page is not the active one.
+  Object.defineProperty(document, 'activeElement', { get: () => (document.focused?.isConnected ? document.focused : null) });
   return Object.assign(document, {
     defaultView: { HTMLIFrameElement: class {} },
     createElement: (name) => new FakeNode(1, name, document),
@@ -59,7 +81,8 @@ const event = (over) => ({ preventDefault() {}, stopPropagation() {}, dataTransf
 export function live(component, props) {
   globalThis.IS_REACT_ACT_ENVIRONMENT = true;
   globalThis.window ??= new EventTarget(); // React reads `window.event`
-  const container = fakeDocument().createElement('div');
+  const document = fakeDocument();
+  const container = document.appendChild(document.createElement('div'));
   const root = createRoot(container);
   const show = (next) => act(() => root.render(createElement(component, next)));
   show(props);
@@ -67,6 +90,16 @@ export function live(component, props) {
     html: () => container.childNodes.map((child) => child.html).join(''),
     /** New props, or the same ones once the data behind the hooks has changed. */
     show,
+    document,
+    /** Focuses this element and clicks it. */
+    press(node) {
+      node.focus();
+      act(() => handlers(node).onClick(event({ currentTarget: node })));
+    },
+    /** Types into the field with this accessible name. */
+    type(name, value) {
+      act(() => handlers(container.querySelector(`input[aria-label="${name}"]`)).onChange(event({ target: { value } })));
+    },
     click(name) {
       const button = container.all().find((node) => node.nodeName === 'button' && (node.attributes.get('aria-label') ?? node.html.replace(/<[^>]*>/g, '')) === name);
       act(() => handlers(button).onClick(event()));

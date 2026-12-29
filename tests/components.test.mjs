@@ -54,8 +54,10 @@ const project = { id: 'p1', name: 'atlas' };
 const projectGroup = (...args) => render(ProjectGroup, groupProps(...args));
 function groupProps(threads, over = {}, visible = undefined, prefs = DEFAULT_PREFS) {
   const [section] = inboxSections(threads, [project], prefs, '', new Set(), NOW, visible).projects;
+  const { ctx = context() } = over;
   return {
-    section, chip: projectChips([project], DEFAULT_PREFS).get('p1'), expanded: true, ctx: context(),
+    section, chip: projectChips([project], DEFAULT_PREFS).get('p1'), expanded: true, ctx,
+    hasOpenThread: threads.some((item) => item.id === ctx.activeThreadId && item.projectId === project.id),
     onToggleExpanded: noop, onNewThread: noop, onTogglePinned: noop, onStyle: noop, onMoveThread: noop, onToggleHidden: noop, ...over,
   };
 }

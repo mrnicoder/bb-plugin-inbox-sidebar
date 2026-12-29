@@ -38,7 +38,7 @@ The same demo as [video](docs/demo.mp4), 82 seconds. Projects and threads in it 
 | **Drafts** | You typed a message and did not send it, or a message waits in bb's queue. |
 | **Working** | The agent runs a turn, a background command, a subagent or a workflow. |
 | **Servers** | The thread is quiet, but a server it started still listens on a port. |
-| **Recent** | Finished threads that need nothing from you, latest first. Collapsed until you open it. |
+| **Recent** | Finished threads and everything from **Waiting for you**, latest first. Collapsed until you open it. |
 | **Projects** | All other threads, one group per project. Pinned projects stay on top. |
 | **Hidden** | Projects you put out of sight, one click away. |
 

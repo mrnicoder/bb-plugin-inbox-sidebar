@@ -243,7 +243,7 @@ export interface InboxSections {
   working: SectionItem[];
   /** Finished threads that only keep a server running. */
   servers: SectionItem[];
-  /** Latest finished (done) threads, newest completion first; also listed in their projects. */
+  /** Done threads and everything in `waiting`, each with its own state, latest attention first; also listed in their projects. */
   recent: SectionItem[];
   /** Unsent text (draft, queued or failed message) on threads not shown in `waiting` or `working`. */
   drafts: SectionItem[];
@@ -305,6 +305,8 @@ export function dropBefore(
   const { rootIds } = section;
   const all = [...section.rows, ...section.hidden];
   const byId = new Map(all.map((node) => [node.thread.id, node]));
+  // It left the project during the drag (an agent archived it): `moveThread` ignores an unknown id.
+  if (!byId.has(moved)) return null;
   const now = show(all, section.rows.length);
   const pastCap = now.rows.findIndex((node) => node.thread.id === target) >= now.end;
   const ids = now.rows.map((node) => node.thread.id).filter((id) => id !== moved);
@@ -462,7 +464,7 @@ export function inboxSections(
   );
   working.sort(recent);
   servers.sort(recent);
-  done.sort((a, b) => b.thread.latestAttentionAt - a.thread.latestAttentionAt || recent(a, b));
+  const settled = [...done, ...waiting].sort((a, b) => b.thread.latestAttentionAt - a.thread.latestAttentionAt || recent(a, b));
   archived.sort(recent);
   const placed = new Set([...waiting, ...working, ...servers].map((item) => item.thread.id));
   const draftItems: SectionItem[] = unsentThreads(live, drafts, placed).map((thread) => ({
@@ -509,7 +511,7 @@ export function inboxSections(
   archivedProjects.sort((a, b) => newest(b) - newest(a) || a.project.name.localeCompare(b.project.name));
   const hiddenSet = new Set(prefs.hiddenProjects);
   const hiddenProjects = sections.filter((s) => hiddenSet.has(s.project.id)).sort((a, b) => a.project.name.localeCompare(b.project.name));
-  return { waiting, working, servers, recent: done, drafts: draftItems, projects: sections.filter((s) => !hiddenSet.has(s.project.id)), hiddenProjects, archived, archivedProjects };
+  return { waiting, working, servers, recent: settled, drafts: draftItems, projects: sections.filter((s) => !hiddenSet.has(s.project.id)), hiddenProjects, archived, archivedProjects };
 }
 
 const MINUTE = 60_000;

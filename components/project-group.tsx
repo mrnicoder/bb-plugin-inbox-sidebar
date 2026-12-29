@@ -17,6 +17,7 @@ export function ProjectGroup({
   section,
   chip,
   expanded,
+  hasOpenThread,
   ctx,
   onToggleExpanded,
   onNewThread,
@@ -30,6 +31,8 @@ export function ProjectGroup({
   section: ProjectSection;
   chip: ProjectChip;
   expanded: boolean;
+  /** The open thread is of this project, even when the filter or a machine tab hides it. */
+  hasOpenThread: boolean;
   ctx: RowContext;
   onToggleExpanded: () => void;
   /** Pencil button: bb's new-thread screen with this project selected. */
@@ -45,8 +48,8 @@ export function ProjectGroup({
   const t = useT();
   const roots = [...section.rows, ...section.hidden];
   const { highlightCurrentProject } = useLimits();
-  const openNode = highlightCurrentProject ? findThread(roots, ctx.activeThreadId) : undefined;
-  const current = openNode !== undefined;
+  const current = highlightCurrentProject && hasOpenThread;
+  const openNode = current ? findThread(roots, ctx.activeThreadId) : undefined;
   // Touch has no hover: buttons show while the project is open, sized for a finger.
   const hoverButton = ctx.compact
     ? cn(buttonBase, "size-8", expanded ? "flex" : "hidden")

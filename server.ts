@@ -91,7 +91,7 @@ export default async function plugin(bb: BbPluginApi) {
     recentVisible: {
       type: "number",
       label: "Rows in Recent / Строк в «Недавних»",
-      description: "Finished threads the Recent section shows before «More», 1–200. / Сколько завершённых тредов «Недавних» показывать до «Ещё», 1–200.",
+      description: "Finished and waiting threads the Recent section shows before «More», 1–200. / Сколько завершённых и ждущих тебя тредов «Недавних» показывать до «Ещё», 1–200.",
       experimental_schema: limitSchema("recentVisible"),
       default: LIMIT_DEFAULTS.recentVisible,
     },

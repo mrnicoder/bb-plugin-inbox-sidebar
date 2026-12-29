@@ -51,26 +51,30 @@ export interface RowContext {
 const buttonClass =
   "flex size-6 items-center justify-center rounded text-sidebar-foreground/70 hover:bg-sidebar-border hover:text-sidebar-foreground focus-visible:ring-1 focus-visible:ring-ring";
 
-/** The row after `from` (else the one before): where focus goes when `from`'s row leaves the list. */
-function neighborRowId(from: HTMLElement): string | null {
-  const row = from.closest<HTMLElement>("[data-bbs-row]");
-  if (row === null) return null;
+/** The row after `row` (else the one before): where focus goes when `row` leaves the list. */
+function neighborRow(row: HTMLElement): HTMLElement | null {
   const rows = Array.from((row.closest(".bbs-root") ?? document).querySelectorAll<HTMLElement>("[data-bbs-row]"));
   const at = neighborIndex(rows.length, rows.indexOf(row));
-  return at === null ? null : (rows[at]?.dataset.threadId ?? null);
+  return at === null ? null : (rows[at] ?? null);
 }
 
 /** Runs `act`; if it removes the focused element (the row left the list), focus moves to the neighbouring row. */
 export function withFocusHandoff(from: HTMLElement, act: () => void): void {
-  const neighbor = neighborRowId(from);
+  const row = from.closest<HTMLElement>("[data-bbs-row]");
+  const neighbor = row === null ? null : neighborRow(row);
+  // A thread can have a row in several sections: the one the action came from goes first, then the one the neighbour stood in.
+  const sections = [row, neighbor].map((item) => item?.closest("section"));
   act();
-  if (neighbor === null) return;
+  const id = neighbor?.dataset.threadId;
+  if (id === undefined) return;
   // Two frames: the optimistic update renders first, then the row is gone.
   requestAnimationFrame(() =>
     requestAnimationFrame(() => {
       const active = document.activeElement;
       if (active !== null && active !== document.body && active.isConnected) return;
-      document.querySelector<HTMLElement>(`[data-bbs-row][data-thread-id="${CSS.escape(neighbor)}"] a`)?.focus();
+      // By id, not the element: the child of an archived parent becomes a root, and its row is mounted anew.
+      const link = `[data-bbs-row][data-thread-id="${CSS.escape(id)}"] a`;
+      sections.map((section) => section?.querySelector<HTMLElement>(link)).find((found) => found != null)?.focus();
     }),
   );
 }

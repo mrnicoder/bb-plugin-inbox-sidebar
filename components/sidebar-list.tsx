@@ -270,6 +270,9 @@ export function SidebarList({ activeThreadId, onNavigate, isCompactViewport }: P
     open: filtering || sectionOpen(id),
     onToggle: () => setSectionToggled((prev) => ({ ...prev, [id]: !(prev[id] ?? sectionDefault(id)) })),
   });
+  // From the full list: the filter and the machine tabs must not take the highlight away.
+  const openThread = activeThreadId === null ? undefined : threadById.get(activeThreadId);
+  const openProjectId = openThread?.isArchived === false ? openThread.projectId : undefined;
   const chipOf = (projectId: string) => chips.get(projectId);
   /** Native drag needs a mouse. A list filtered by text or host would drop the ranks of threads outside the filter. */
   const reorderOff = filtering || hostScope !== null || isCompactViewport;
@@ -287,6 +290,7 @@ export function SidebarList({ activeThreadId, onNavigate, isCompactViewport }: P
       reorderDisabled={reorderOff}
       chip={chips.get(section.project.id) as ProjectChip}
       expanded={filtering || prefs.expanded.includes(section.project.id)}
+      hasOpenThread={section.project.id === openProjectId}
       ctx={ctx}
       hidden={hidden}
       onToggleHidden={() => update((p) => toggleHidden(p, section.project.id))}

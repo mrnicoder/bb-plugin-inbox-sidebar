@@ -516,6 +516,12 @@ test('drag: a drop that leaves the thread where it is changes nothing', async ()
   assert.equal(await drop(section, p, 't1', 't7', 'before', 1), p);
 });
 
+test('drag: a thread that left the project before the drop changes nothing', async () => {
+  const p = prefs();
+  const section = project(eight().filter((t) => t.id !== 't1'), p);
+  for (const side of ['before', 'after']) assert.equal(await drop(section, p, 't1', 't0', side), p, side);
+});
+
 test('drag: below a lifted row a quiet thread stays in view, a waiting one lands right after it', async () => {
   const threads = eight();
   const section = project(threads, prefs());
@@ -539,7 +545,7 @@ test('drag: a row revealed by «Ещё» under a lifted one takes the thread rig
   assert.deepEqual(await order('after'), ['t1', 't2', 't3', 't0', 't4', 't5', 't6', 't7']);
 });
 
-test('recent section: all done threads by latestAttentionAt desc, working/archived/waiting excluded', () => {
+test('recent section: all done and waiting threads by latestAttentionAt desc, working/archived excluded', () => {
   const a = thread({ latestAttentionAt: 100, updatedAt: 900 });
   const b = thread({ latestAttentionAt: 300, updatedAt: 100 });
   const c = thread({ latestAttentionAt: 200, updatedAt: 500 });
@@ -551,11 +557,28 @@ test('recent section: all done threads by latestAttentionAt desc, working/archiv
   const all = [a, tieOld, working, b, archived, waiting, c, tieNew];
   const s = inboxSections(all, [P1], prefs());
   assert.equal(LIMIT_DEFAULTS.recentVisible, 5);
-  assert.deepEqual(ids(s.recent), [b.id, c.id, a.id, tieNew.id, tieOld.id]);
+  assert.deepEqual(ids(s.recent), [waiting.id, b.id, c.id, a.id, tieNew.id, tieOld.id]);
+  assert.deepEqual(ids(s.waiting), [waiting.id]);
   assert.equal(LIMIT_RANGES.recentVisible.min, 1);
   assert.equal(LIMIT_RANGES.recentVisible.max, 200);
   assert.ok(s.projects[0].count === 7, 'threads stay in their project too');
-  assert.equal(inboxSections(all, [P1], prefs(), 'thread', new Set()).recent.length, 5);
+  assert.equal(inboxSections(all, [P1], prefs(), 'thread', new Set()).recent.length, 6);
+});
+
+test('recent section: every waiting state keeps its own state there and stays in waiting; servers stay out', () => {
+  const all = [
+    thread({ id: 'done', latestAttentionAt: 3 }),
+    thread({ id: 'late', isUnread: true, latestAttentionAt: 5 }),
+    thread({ id: 'err', status: 'error', latestAttentionAt: 4 }),
+    thread({ id: 'new', isUnread: true, latestAttentionAt: 2 }),
+    thread({ id: 'ask', hasPendingInteraction: true, latestAttentionAt: 1 }),
+    thread({ id: 'srv', servers: 1, latestAttentionAt: 9 }),
+  ];
+  const s = inboxSections(all, [P1], prefs({ postponed: { late: pp(5) } }));
+  const states = (items) => items.map((item) => [item.thread.id, item.state]);
+  assert.deepEqual(states(s.recent), [['late', 'postponed'], ['err', 'failed'], ['done', 'done'], ['new', 'unread'], ['ask', 'needs']]);
+  assert.deepEqual(states(s.waiting), [['ask', 'needs'], ['err', 'failed'], ['new', 'unread'], ['late', 'postponed']]);
+  assert.deepEqual(ids(s.servers), ['srv']);
 });
 
 test('sectionCollapsed: a stored boolean wins, anything else falls back to the section default', () => {
