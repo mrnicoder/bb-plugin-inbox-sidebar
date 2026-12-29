@@ -230,3 +230,43 @@ test('a picked icon replaces the automatic one in the header and in Provider Usa
   assert.match(header(mystery, { mystery: 'deepseek' }), /#4D6BFE/);
   assert.match(usageIcon(mystery, { mystery: 'deepseek' }), /#4D6BFE/);
 });
+
+const { searchProviderIcons } = await load('lib/provider-icons.ts');
+
+test('search: every provider name of bb finds its icon, in any case, with and without spaces, and while it is being typed', () => {
+  const names = {
+    'Claude Code': 'claude', 'Claude API': 'claude-api', Codex: 'openai', 'Google (подписка)': 'gemini', OpenRouter: 'openrouter',
+    'Grok Build': 'grok', 'Hermes Agent': 'hermes', omp: 'pi', Pi: 'pi', Antigravity: 'antigravity',
+  };
+  for (const [name, id] of Object.entries(names)) {
+    for (const query of [name, name.toUpperCase(), name.toLowerCase(), name.replace(/ /g, ''), ` ${name}  `, name.replace(/ /g, '-')]) {
+      assert.ok(searchProviderIcons(query).includes(id), query);
+    }
+    for (let end = 1; end < name.length; end += 1) assert.ok(searchProviderIcons(name.slice(0, end)).includes(id), name.slice(0, end));
+  }
+  assert.deepEqual(searchProviderIcons('Claude API'), ['claude-api']);
+  assert.deepEqual(searchProviderIcons('Google (подписка)'), ['gemini']);
+  assert.deepEqual(searchProviderIcons('подписка'), ['gemini']);
+});
+
+test('search: a short text finds only words that begin with it («pi» is also inside every «api»)', () => {
+  assert.deepEqual(searchProviderIcons('Pi'), ['pi']);
+  assert.deepEqual(searchProviderIcons('omp'), ['pi']);
+});
+
+test('search: every id and brand name finds its icon; the rest of the text narrows it', () => {
+  for (const id of PROVIDER_ICON_VARIANTS.keys()) assert.ok(searchProviderIcons(id).includes(id), id);
+  const brands = {
+    anthropic: 'claude', anthropi: 'claude', ChatGPT: 'openai', 'Open AI': 'openai', 'z.ai': 'zai', 'x.ai': 'xai', GLM: 'zhipu', 'Hugging Face': 'huggingface', hf: 'huggingface',
+    'GitHub Copilot': 'githubcopilot', copilot: 'mscopilot', 'LM Studio': 'lmstudio', Llama: 'meta', 'Oh My Pi': 'pi', Alibaba: 'qwen', Cloudflare: 'workersai',
+    'Roo Code': 'roocode', Codeium: 'windsurf', 'Gemini CLI': 'geminicli', Amazon: 'aws', SiliconFlow: 'siliconcloud', '01.AI': 'yi', Tencent: 'hunyuan', seek: 'deepseek',
+  };
+  for (const [query, id] of Object.entries(brands)) assert.ok(searchProviderIcons(query).includes(id), query);
+  assert.deepEqual(searchProviderIcons('codex api'), ['openai-api']);
+  assert.ok(searchProviderIcons('api').every((id) => id.endsWith('-api')));
+});
+
+test('search: blank shows everything; letters of another alphabet, signs and unknown words show nothing', () => {
+  for (const query of ['', '   ']) assert.equal(searchProviderIcons(query).length, PROVIDER_ICON_VARIANTS.size);
+  for (const query of ['клод', 'ничего', '***', '-', '()', '?', '日本', '🙂', 'xyzzy', 'claude zzz', 'claude клод']) assert.deepEqual(searchProviderIcons(query), [], query);
+});

@@ -275,14 +275,70 @@ export function providerIcon(provider: ProviderLike, picked?: string): ProviderI
   return key === null ? null : { key, api: isApiProvider(provider, key) };
 }
 
-/** Catalog ids for a search text: part of the id («hugging face», «api») or another name of the brand («codex», «glm»). */
+/** Names people see that differ from the brand's key: the brand's own spelling, its products, its maker, bb's provider names. */
+const BRAND_NAMES: Partial<Readonly<Record<ProviderIconKey, readonly string[]>>> = {
+  claude: ["Claude Code", "Anthropic"],
+  openai: ["Open AI", "Codex", "ChatGPT"],
+  gemini: ["Google Gemini", "Google (подписка)"],
+  geminicli: ["Gemini CLI"],
+  opencode: ["Open Code"],
+  grok: ["Grok Build"],
+  xai: ["x.ai"],
+  deepseek: ["Deep Seek"],
+  qwen: ["Alibaba Cloud", "DashScope"],
+  moonshot: ["Moonshot AI"],
+  zhipu: ["Zhipu AI", "GLM", "BigModel"],
+  chatglm: ["Chat GLM"],
+  zai: ["z.ai"],
+  meta: ["Llama"],
+  metaai: ["Meta AI"],
+  google: ["Google DeepMind"],
+  doubao: ["ByteDance"],
+  hunyuan: ["Tencent"],
+  yi: ["01.AI"],
+  openrouter: ["Open Router"],
+  huggingface: ["Hugging Face", "HF"],
+  nvidia: ["NIM"],
+  aws: ["Amazon Q"],
+  bedrock: ["Amazon Bedrock"],
+  azureai: ["Microsoft Azure AI"],
+  vertexai: ["Google Vertex AI"],
+  siliconcloud: ["Silicon Cloud", "SiliconFlow"],
+  workersai: ["Cloudflare Workers AI"],
+  lmstudio: ["LM Studio"],
+  githubcopilot: ["GitHub Copilot"],
+  mscopilot: ["Microsoft Copilot"],
+  windsurf: ["Codeium"],
+  roocode: ["Roo Code"],
+  kilocode: ["Kilo Code"],
+  hermes: ["Hermes Agent"],
+  pi: ["omp", "Oh My Pi"],
+};
+
+/** The letters and digits of a text, word by word: the rest (spaces, dashes, dots, brackets) does not matter for the search. */
+const searchWords = (text: string): string[] => text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+
+/** Catalog id -> its names, each as a list of words. An API variant has the brand's names with «API» after them. */
+const SEARCH_NAMES: ReadonlyMap<string, readonly string[][]> = new Map(
+  [...PROVIDER_ICON_VARIANTS].map(([id, { api }]) => {
+    const names = BRAND_NAMES[id.replace(/-api$/, "") as ProviderIconKey] ?? [];
+    const own = api ? names.filter((name) => !SUBSCRIPTION_MODE_PATTERN.test(name)).map((name) => `${name} API`) : names;
+    return [id, [id, ...own].map(searchWords)];
+  }),
+);
+
+/**
+ * Catalog ids for a search text: part of the id or of another name of the brand, spaces or not («hugging face», «claudecode»).
+ * One or two characters must begin a word: «pi» is inside every «api».
+ */
 export function searchProviderIcons(query: string): string[] {
-  const text = query.toLowerCase().replace(/[^a-z0-9]/g, "");
   const ids = [...PROVIDER_ICON_VARIANTS.keys()];
   if (query.trim() === "") return ids;
+  const text = searchWords(query).join("");
   if (text === "") return [];
-  const brand = resolveProviderIconKey({ id: query.trim() });
-  return ids.filter((id) => id.replace("-", "").includes(text) || PROVIDER_ICON_VARIANTS.get(id)?.key === brand);
+  const found = (words: readonly string[]): boolean =>
+    text.length > 2 ? words.join("").includes(text) : words.some((word) => word.startsWith(text));
+  return ids.filter((id) => SEARCH_NAMES.get(id)?.some(found));
 }
 
 /** Namespaces internal SVG IDs so multiple headers/split panes never collide on url(#...). */

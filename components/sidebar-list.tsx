@@ -31,6 +31,7 @@ import { Reorderable } from "./reorderable.tsx";
 import { ThreadRow, TreeRow, withFocusHandoff } from "./thread-row.tsx";
 import { revealThread, setArchiveView, setHostScope, useArchiveView, useHostScope } from "../lib/view-store.ts";
 import type { RowActions, RowContext } from "./thread-row.tsx";
+import { WorkingRows } from "./working-rows.tsx";
 
 // Archived threads are subscribed only while the archive view is open: the host's archive query costs a request and memory.
 const ACTIVE_ONLY = ["active"] as const;
@@ -321,7 +322,7 @@ export function SidebarList({ activeThreadId, onNavigate, isCompactViewport }: P
     ) : null,
     working: sections.working.length > 0 ? (
       <CollapsibleSection key="working" {...sectionProps("working", t.sectionWorking, sections.working.length)}>
-        {flatRows(sections.working)}
+        <WorkingRows nodes={sections.workingTree} chips={chips} ctx={ctx} unfold={filtering} />
       </CollapsibleSection>
     ) : null,
     servers: sections.servers.length > 0 ? (

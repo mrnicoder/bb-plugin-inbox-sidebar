@@ -10,8 +10,8 @@ const cell = "flex min-w-0 items-center gap-2 text-xs";
 
 /**
  * Every provider icon with a search field, grouped by brand: the subscription icon and its API variant (`<brand>-api`).
- * The list puts the API variant under the icon. The picker (`onPick`: the icons are buttons, «Auto» (undefined) comes first)
- * gives a brand one row with the API variant on the right. A variant the brand or the search lacks leaves its place empty.
+ * The list reads down its columns, the API variant right under the icon, all rows alike. The picker (`onPick`: the icons are buttons, «Auto» (undefined) comes first)
+ * gives a brand one row with the API variant on the right; there a variant the brand or the search lacks leaves its place empty.
  */
 export function IconCatalog({ picked, onPick, className }: {
   picked?: string;
@@ -37,7 +37,7 @@ export function IconCatalog({ picked, onPick, className }: {
       </>
     );
     return onPick === undefined ? (
-      <div key={id} className={cell} title={id}>{content}</div>
+      <div key={id} className={cn(cell, "min-h-7")} title={id}>{content}</div>
     ) : (
       <button key={id} type="button" aria-label={id} aria-pressed={picked === id} title={id} className={pickCell} onClick={() => onPick(id)}>
         {content}
@@ -53,15 +53,15 @@ export function IconCatalog({ picked, onPick, className }: {
         value={query}
         onChange={(event) => setQuery(event.target.value)}
       />
-      <div className={cn(onPick === undefined ? "grid grid-cols-2 gap-x-3 gap-y-4" : "flex flex-col gap-1", className)}>
+      <div className={cn(onPick === undefined ? "columns-2 gap-x-3" : "flex flex-col gap-1", className)}>
         {onPick === undefined ? null : (
           <button type="button" aria-pressed={picked === undefined} className={cn(pickCell, "shrink-0")} onClick={() => onPick(undefined)}>
             {t.settingsProviderIconsAuto}
           </button>
         )}
         {[...brands].map(([brand, [subscription, api]]) => (
-          <div key={brand} data-brand={brand} className={onPick === undefined ? "flex min-w-0 flex-col gap-1.5" : "grid shrink-0 grid-cols-2 gap-x-3"}>
-            {subscription === undefined ? <span className="min-h-5" /> : variant(subscription)}
+          <div key={brand} data-brand={brand} className={onPick === undefined ? "break-inside-avoid" : "grid shrink-0 grid-cols-2 gap-x-3"}>
+            {subscription !== undefined ? variant(subscription) : onPick === undefined ? null : <span />}
             {api !== undefined ? variant(api) : onPick === undefined ? null : <span />}
           </div>
         ))}

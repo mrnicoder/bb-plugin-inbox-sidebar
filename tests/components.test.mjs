@@ -504,21 +504,26 @@ test('settings, provider icons: a pick from the catalog is stored, «Авто» 
 const brandCells = (page, scope) => [...page.document.querySelector(scope).querySelectorAll('[data-brand]')]
   .map((brand) => brand.childNodes.map((child) => child.attributes.get('title') ?? ''));
 
-test('settings, icon catalog: the API variant stands under its brand; the search keeps the places', (t) => {
+test('settings, icon catalog: columns without gaps, the API variant right under its brand; a pair never splits', (t) => {
   const page = settingsPage(t);
   const titles = () => [...page.html().matchAll(/<div class="[^"]*" title="([^"]*)"/g)].map((match) => match[1]);
   const scope = `section[aria-label="Все поддерживаемые иконки (${PROVIDER_ICON_VARIANTS.size})"]`;
   assert.deepEqual(titles(), [...PROVIDER_ICON_VARIANTS.keys()]);
   const cells = brandCells(page, scope);
   assert.deepEqual(cells.slice(0, 3), [['claude', 'claude-api'], ['openai', 'openai-api'], ['antigravity']]);
-  assert.match(page.document.querySelector(`${scope} [data-brand]`).attributes.get('class'), /\bflex-col\b/);
+  // CSS columns: the page order runs down the first column, then the next one.
+  const brand = page.document.querySelector(`${scope} [data-brand]`);
+  assert.match(brand.attributes.get('class'), /\bbreak-inside-avoid\b/);
+  assert.match(brand.parentNode.attributes.get('class'), /\bcolumns-2\b/);
   page.type('Найти иконку', 'Codex');
   assert.deepEqual(brandCells(page, scope), [['openai', 'openai-api']]);
   page.type('Найти иконку', 'claude api');
-  assert.deepEqual(brandCells(page, scope), [['', 'claude-api']]); // the API icon does not move up
-  page.type('Найти иконку', 'ничего такого');
-  assert.deepEqual(titles(), []);
-  assert.ok(textOf(page.html()).includes('Ничего не найдено'));
+  assert.deepEqual(brandCells(page, scope), [['claude-api']]); // no empty place above it
+  for (const query of ['ничего такого', '***']) {
+    page.type('Найти иконку', query);
+    assert.deepEqual(titles(), []);
+    assert.ok(textOf(page.html()).includes('Ничего не найдено'));
+  }
 });
 
 test('settings, icon picker: one brand per row, the API variant on the right, «Авто» in its own row', (t) => {
@@ -533,6 +538,16 @@ test('settings, icon picker: one brand per row, the API variant on the right, «
   const auto = [...page.document.querySelectorAll(`${scope} button`)].find((button) => button.html.endsWith('>Авто</button>'));
   assert.equal(auto.closest('[data-brand]'), null);
   assert.ok(!auto.parentNode.attributes.get('class').includes('grid-cols'));
+  // The picker's own search field is the first one on the page.
+  page.type('Найти иконку', 'claude api');
+  assert.deepEqual(brandCells(page, scope), [['', 'claude-api']]);
+  page.type('Найти иконку', 'клод');
+  assert.deepEqual(brandCells(page, scope), []);
+  assert.ok(textOf(page.document.querySelector(scope).html).includes('Ничего не найдено'));
+  page.type('Найти иконку', 'grokbuild');
+  page.click('grok');
+  page.show({});
+  assert.deepEqual(page.state.prefs.providerIcons, { mystery: 'grok' });
 });
 
 /** A project of t0..t8 with five rows and `active` open, on the screen; drops change its order as in the list. */

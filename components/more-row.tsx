@@ -38,34 +38,38 @@ export function cappedRows<T>(items: readonly T[], cap: number, extra: number, k
   return { rows, left: items.length - rows.length, end };
 }
 
-/** A list capped at `visible` (default `sectionVisible`) rows, with or without a filter: «Ещё N» reveals the rest `moreStep` rows at a time. */
-export function CappedRows<T>({
-  items,
-  render,
-  visible,
-  keep,
-}: {
-  items: readonly T[];
-  /** `show`: what this list, as far as «Ещё» has opened it, would show of other items or of the same ones in another order. */
-  render: (item: T, show: ShowCapped<T>) => React.ReactNode;
+/** `keep`: an item that shows even past the cap, right after it, until «Ещё» reaches its own place. */
+interface CapOptions<T> {
   visible?: number;
-  /** An item that shows even past the cap: right after it, until «Ещё» reaches its own place. */
   keep?: (item: T) => boolean;
-}) {
+}
+
+/** What a list capped at `visible` (default `sectionVisible`) rows shows, and its last row: «Ещё N» reveals the rest `moreStep` rows at a time. */
+export function useCappedRows<T>(items: readonly T[], { visible, keep }: CapOptions<T>): { rows: readonly T[]; show: ShowCapped<T>; more: React.ReactNode } {
   const { sectionVisible, moreStep } = useLimits();
   // Rows revealed on top of the initial cap, so a changed setting moves the cap without a reset.
   const [extra, setExtra] = useState(0);
   const show = (list: readonly T[], cap: number) => cappedRows(list, cap, extra, keep);
   const { rows, left } = show(items, visible ?? sectionVisible);
+  const more = <MoreRow left={left} expanded={extra > 0} onMore={() => setExtra((n) => n + moreStep)} onCollapse={() => setExtra(0)} />;
+  return { rows, show, more };
+}
+
+/** A flat capped list, with or without a filter. */
+export function CappedRows<T>({
+  items,
+  render,
+  ...options
+}: CapOptions<T> & {
+  items: readonly T[];
+  /** `show`: what this list, as far as «Ещё» has opened it, would show of other items or of the same ones in another order. */
+  render: (item: T, show: ShowCapped<T>) => React.ReactNode;
+}) {
+  const { rows, show, more } = useCappedRows(items, options);
   return (
     <div className="flex flex-col gap-0.5">
       {rows.map((item) => render(item, show))}
-      <MoreRow
-        left={left}
-        expanded={extra > 0}
-        onMore={() => setExtra((n) => n + moreStep)}
-        onCollapse={() => setExtra(0)}
-      />
+      {more}
     </div>
   );
 }

@@ -366,7 +366,7 @@ export function SettingsPage() {
             {prefsAlert}
           </Group>
           <Group title={t.settingsProviderIconsCatalog(PROVIDER_ICON_VARIANTS.size)} className="@2xl:col-span-2">
-            <IconCatalog className="@2xl:grid-cols-5" />
+            <IconCatalog className="@2xl:columns-5" />
           </Group>
         </div>
         <button

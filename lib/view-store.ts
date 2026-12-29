@@ -38,15 +38,30 @@ export function useHostScope(): string | null {
   return useSyncExternalStore(subscribe, () => hostScope);
 }
 
+function toggled(set: ReadonlySet<string>, id: string): ReadonlySet<string> {
+  const next = new Set(set);
+  if (!next.delete(id)) next.add(id);
+  return next;
+}
+
 // Threads whose child threads are shown. A new Set on every change, so the snapshot identity tells React.
 let childrenOpen: ReadonlySet<string> = new Set();
 
 export function toggleChildren(threadId: string): void {
-  const next = new Set(childrenOpen);
-  if (next.has(threadId)) next.delete(threadId);
-  else next.add(threadId);
-  childrenOpen = next;
+  childrenOpen = toggled(childrenOpen, threadId);
   emit();
+}
+
+// «Работают» shows its groups open, so there the folded parents are remembered.
+let workingFolded: ReadonlySet<string> = new Set();
+
+export function toggleWorkingGroup(threadId: string): void {
+  workingFolded = toggled(workingFolded, threadId);
+  emit();
+}
+
+export function useWorkingFolded(): ReadonlySet<string> {
+  return useSyncExternalStore(subscribe, () => workingFolded);
 }
 
 /** The open thread whose parents were unfolded; `done` is false until the list knows the thread. Outlives the list, like the set. */
@@ -67,6 +82,7 @@ export function revealThread(threadId: string | null, byId: ReadonlyMap<string, 
   }
   if (parents.size === 0) return;
   childrenOpen = new Set([...childrenOpen, ...parents]);
+  workingFolded = new Set([...workingFolded].filter((id) => !parents.has(id)));
   emit();
 }
 

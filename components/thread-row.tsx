@@ -130,7 +130,13 @@ interface ThreadRowProps {
   ctx: RowContext;
   /** Number of child threads; the chevron shows when there are any. */
   childCount?: number;
+  /** Whether the children show and what the chevron does; absent = as remembered for the tree in «Проекты». */
+  childrenOpen?: boolean;
+  onToggleChildren?: (id: string) => void;
 }
+
+/** Children under their parent's row: a guide line at the left. */
+export const childrenClass = "ml-[18px] flex flex-col gap-0.5 border-l border-sidebar-border pl-1";
 
 /** The row's markup; exported so that a test can render both states of «Ещё». */
 export function ThreadRowLayout({
@@ -140,6 +146,8 @@ export function ThreadRowLayout({
   depth = 0,
   ctx,
   childCount,
+  childrenOpen: ownOpen,
+  onToggleChildren = toggleChildren,
   actionsOpen,
   onActionsOpen,
 }: ThreadRowProps & {
@@ -148,7 +156,8 @@ export function ThreadRowLayout({
   onActionsOpen: (open: boolean) => void;
 }) {
   const t = useT();
-  const childrenOpen = useChildrenOpen(thread.id);
+  const treeOpen = useChildrenOpen(thread.id);
+  const childrenOpen = ownOpen ?? treeOpen;
   const open = thread.id === ctx.activeThreadId;
   const color = open ? ctx.activeColor : undefined;
   const archived = thread.isArchived;
@@ -339,7 +348,7 @@ export function ThreadRowLayout({
                 "flex items-center justify-center text-sidebar-foreground/70 hover:text-sidebar-foreground",
                 ctx.compact ? "-mx-2.5 size-8" : "size-3",
               )}
-              onClick={() => toggleChildren(thread.id)}
+              onClick={() => onToggleChildren(thread.id)}
             >
               {childrenOpen ? <ChevronDown className="size-3" aria-hidden="true" /> : <ChevronRight className="size-3" aria-hidden="true" />}
             </button>
@@ -371,7 +380,7 @@ export const TreeRow = memo(function TreeRow({ node, ctx }: { node: TreeNode; ct
         childCount={node.children.length > 0 ? node.children.length : undefined}
       />
       {open && node.children.length > 0 ? (
-        <div className="ml-[18px] flex flex-col gap-0.5 border-l border-sidebar-border pl-1">
+        <div className={childrenClass}>
           {node.children.map((child) => (
             <TreeRow key={child.thread.id} node={child} ctx={ctx} />
           ))}

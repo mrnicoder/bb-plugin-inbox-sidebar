@@ -275,6 +275,8 @@ export interface InboxSections {
   waiting: SectionItem[];
   /** working threads. */
   working: SectionItem[];
+  /** The same threads under their parents. A parent that does not work is there too (its `state` tells), only to head its group. */
+  workingTree: TreeNode[];
   /** Finished threads that only keep a server running. */
   servers: SectionItem[];
   /** Done threads and everything in `waiting`, each with its own state, latest attention first; also listed in their projects. */
@@ -406,6 +408,36 @@ function buildTree(threads: readonly ThreadLike[], stateOf: (thread: ThreadLike)
     return ra - rb;
   };
   return roots.sort(byRank).map(build);
+}
+
+/**
+ * The working threads, latest first, each under its parent among `live`. A parent stands once, where the first of its group would.
+ * A thread whose parent is not in `live`, or is its own descendant, is a root.
+ */
+function buildWorkingTree(working: readonly SectionItem[], live: readonly ThreadLike[], stateOf: (id: string) => ThreadState): TreeNode[] {
+  const byId = new Map(live.map((thread) => [thread.id, thread]));
+  const above = (thread: ThreadLike): ThreadLike | undefined => (thread.parentThreadId === null ? undefined : byId.get(thread.parentThreadId));
+  const parentOf = (thread: ThreadLike): ThreadLike | undefined => {
+    const seen = new Set<ThreadLike>();
+    for (let up = above(thread); up !== undefined && !seen.has(up); up = above(up)) {
+      if (up === thread) return undefined;
+      seen.add(up);
+    }
+    return above(thread);
+  };
+  const roots: TreeNode[] = [];
+  const nodes = new Map<string, TreeNode>();
+  const place = (thread: ThreadLike): TreeNode => {
+    const placed = nodes.get(thread.id);
+    if (placed !== undefined) return placed;
+    const node: TreeNode = { thread, state: stateOf(thread.id), children: [] };
+    nodes.set(thread.id, node);
+    const parent = parentOf(thread);
+    (parent === undefined ? roots : place(parent).children).push(node);
+    return node;
+  };
+  for (const item of working) place(item.thread);
+  return roots;
 }
 
 /**
@@ -545,7 +577,8 @@ export function inboxSections(
   archivedProjects.sort((a, b) => newest(b) - newest(a) || a.project.name.localeCompare(b.project.name));
   const hiddenSet = new Set(prefs.hiddenProjects);
   const hiddenProjects = sections.filter((s) => hiddenSet.has(s.project.id)).sort((a, b) => a.project.name.localeCompare(b.project.name));
-  return { waiting, working, servers, recent: settled, drafts: draftItems, projects: sections.filter((s) => !hiddenSet.has(s.project.id)), hiddenProjects, archived, archivedProjects };
+  const workingTree = buildWorkingTree(working, live, (id) => stateById.get(id) as ThreadState);
+  return { waiting, working, workingTree, servers, recent: settled, drafts: draftItems, projects: sections.filter((s) => !hiddenSet.has(s.project.id)), hiddenProjects, archived, archivedProjects };
 }
 
 const MINUTE = 60_000;
