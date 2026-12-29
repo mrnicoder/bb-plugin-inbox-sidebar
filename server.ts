@@ -75,6 +75,12 @@ export default async function plugin(bb: BbPluginApi) {
       experimental_schema: limitSchema("projectVisible"),
       default: LIMIT_DEFAULTS.projectVisible,
     },
+    highlightCurrentProject: {
+      type: "boolean",
+      label: `${DICTS.en.settingsHighlightProject} / ${DICTS.ru.settingsHighlightProject}`,
+      description: `${DICTS.en.settingsHighlightProjectHint} / ${DICTS.ru.settingsHighlightProjectHint}`,
+      default: true,
+    },
     sectionVisible: {
       type: "number",
       label: "Rows in a section / Строк в разделе",

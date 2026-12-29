@@ -7,10 +7,12 @@ const CSS = `
 .bbs-root {
   --bbs-needs: #cd252b; --bbs-failed: #d9600a; --bbs-working: #1a73e8;
   --bbs-unread: #1f9d55; --bbs-postponed: #7c4dce;
+  --bbs-tint: 16%; --bbs-tint-hover: 24%;
 }
 .dark .bbs-root, .bbs-root.dark {
   --bbs-needs: #ff6369; --bbs-failed: #ff9142; --bbs-working: #5aa2ff;
   --bbs-unread: #4cc38a; --bbs-postponed: #b794f4;
+  --bbs-tint: 22%; --bbs-tint-hover: 28%;
 }
 .bbs-s-needs { --bbs-c: var(--bbs-needs); }
 .bbs-s-failed { --bbs-c: var(--bbs-failed); }
@@ -26,6 +28,10 @@ const CSS = `
   box-sizing: border-box; width: 12px; height: 12px; border-radius: 9999px;
   border: 2px solid color-mix(in srgb, var(--bbs-c) 30%, transparent);
   border-top-color: var(--bbs-c);
+}
+.bbs-project-current { background: color-mix(in srgb, var(--bbs-project) var(--bbs-tint), transparent); }
+@media (hover: hover) {
+  .bbs-project-current:hover { background: color-mix(in srgb, var(--bbs-project) var(--bbs-tint-hover), transparent); }
 }
 @keyframes bbs-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: no-preference) {

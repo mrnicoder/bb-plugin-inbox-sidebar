@@ -1,13 +1,14 @@
 import { Eye, EyeOff, Palette, Pin, PinOff, SquarePen } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { containsThread, dropBefore } from "../lib/model.ts";
+import { containsThread, dropBefore, findThread } from "../lib/model.ts";
 import type { ProjectChip, ProjectSection } from "../lib/model.ts";
+import { useLimits } from "../hooks/useLimits.ts";
 import { useT } from "../hooks/useT.ts";
 import { Chip } from "./chip.tsx";
 import { CappedRows } from "./more-row.tsx";
 import { Tip } from "./tip.tsx";
 import { Reorderable } from "./reorderable.tsx";
-import { TreeRow } from "./thread-row.tsx";
+import { ThreadRow, TreeRow } from "./thread-row.tsx";
 import type { RowContext } from "./thread-row.tsx";
 
 const buttonBase = "items-center justify-center rounded text-sidebar-foreground/70 hover:bg-sidebar-border hover:text-sidebar-foreground";
@@ -42,6 +43,10 @@ export function ProjectGroup({
   reorderDisabled?: boolean;
 }) {
   const t = useT();
+  const roots = [...section.rows, ...section.hidden];
+  const { highlightCurrentProject } = useLimits();
+  const openNode = highlightCurrentProject ? findThread(roots, ctx.activeThreadId) : undefined;
+  const current = openNode !== undefined;
   // Touch has no hover: buttons show while the project is open, sized for a finger.
   const hoverButton = ctx.compact
     ? cn(buttonBase, "size-8", expanded ? "flex" : "hidden")
@@ -54,15 +59,19 @@ export function ProjectGroup({
       );
   return (
     <section>
-      <div className="group/project flex items-center gap-0.5 rounded-md pr-1 hover:bg-sidebar-accent">
+      <div
+        className={cn("group/project flex items-center gap-0.5 rounded-md pr-1", current ? "bbs-project-current" : "hover:bg-sidebar-accent")}
+        style={current ? ({ "--bbs-project": chip.color } as React.CSSProperties) : undefined}
+      >
         <button
           type="button"
           aria-expanded={expanded}
+          aria-current={current ? "true" : undefined}
           onClick={onToggleExpanded}
           className="flex min-w-0 flex-1 items-center gap-2 py-1 pl-2 text-left text-sm text-sidebar-foreground"
         >
           <Chip chip={chip} className="size-4" />
-          <span className="min-w-0 truncate">{section.project.name}</span>
+          <span className={cn("min-w-0 truncate", current && "font-semibold")}>{section.project.name}</span>
           <span className="hidden shrink-0 text-xs text-sidebar-foreground/70 group-hover/project:inline">
             {section.count}
           </span>
@@ -105,7 +114,7 @@ export function ProjectGroup({
       {expanded ? (
         <div className="pl-3">
           <CappedRows
-            items={[...section.rows, ...section.hidden]}
+            items={roots}
             visible={section.rows.length}
             keep={(node) => containsThread(node, ctx.activeThreadId)}
             render={(node, show) => (
@@ -125,6 +134,19 @@ export function ProjectGroup({
               </Reorderable>
             )}
           />
+        </div>
+      ) : openNode !== undefined ? (
+        // Draggable only to cancel the drag here: otherwise the row would drag the whole project around it.
+        <div
+          className="pl-3"
+          draggable
+          onDragStart={(event) => {
+            event.preventDefault();
+            event.stopPropagation();
+          }}
+        >
+          {/* The key folds the row's own «Ещё» when another thread opens. */}
+          <ThreadRow key={openNode.thread.id} thread={openNode.thread} state={openNode.state} ctx={ctx} />
         </div>
       ) : null}
     </section>

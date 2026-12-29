@@ -120,6 +120,8 @@ Open the dialog from the bar above a thread, from the palette button on a projec
 
 <img src="docs/screenshots/project-row.png" width="420" alt="Projects in the sidebar: pinned ones on top, buttons on the hovered row, the Hidden section below">
 
+The project of the open thread is highlighted in its own colour. While that project is collapsed, the open thread still shows under it as a single row.
+
 Hover a project row to see its buttons. On a phone they show while the project is open:
 
 - **New thread** starts a thread in this project.
@@ -139,6 +141,7 @@ Open the plugin's icon in bb's left rail. Changes apply at once, and every field
 |---|---|---|---|
 | Language | Auto, English, Русский | Auto | Auto follows your browser. |
 | Threads in an open project | 0–50 | 3 | Finished threads fill the project up to this number before **More**. Threads that wait or work always show and count towards it. The open thread always shows, even past the limit. The archive uses the same limit. |
+| Highlight the current project | on, off | on | The project of the open thread gets a background in its icon colour. If that project is collapsed, the open thread shows under it. |
 | Rows in a section | 1–200 | 10 | Rows in Waiting for you, Working and the like before **More**. |
 | Rows in Recent | 1–200 | 5 | The same, for Recent only. |
 | «More» step | 1–200 | 10 | Rows that each **More** click adds. |
@@ -179,10 +182,10 @@ bb plugin install inbox-sidebar
 Straight from GitHub, with updates:
 
 ```bash
-bb plugin install "git:https://github.com/mrnicoder/bb-plugin-inbox-sidebar@semver:^0.4.0"
+bb plugin install "git:https://github.com/mrnicoder/bb-plugin-inbox-sidebar@semver:^0.5.0"
 ```
 
-An install pinned to `^0.3.0` does not move to 0.4 by itself: run the install command again.
+An install pinned to `^0.3.0` or `^0.4.0` does not move to 0.5 by itself: run the install command again.
 
 bb switches to the first thread-list plugin you install. If you have several, choose this one:
 

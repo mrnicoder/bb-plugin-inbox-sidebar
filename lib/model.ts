@@ -192,9 +192,18 @@ export interface KeptThread {
   state: "unread" | "failed";
 }
 
+/** The node of thread `id` among these or nested under them, at any depth. */
+export function findThread(nodes: readonly TreeNode[], id: string | null): TreeNode | undefined {
+  for (const node of nodes) {
+    const found = node.thread.id === id ? node : findThread(node.children, id);
+    if (found !== undefined) return found;
+  }
+  return undefined;
+}
+
 /** Whether `id` is this thread or one nested under it, at any depth. */
 export function containsThread(node: TreeNode, id: string | null): boolean {
-  return node.thread.id === id || node.children.some((child) => containsThread(child, id));
+  return findThread([node], id) !== undefined;
 }
 
 /** Whether two nodes show the same: nodes are built anew on every update, the threads in them are not. */

@@ -6,8 +6,10 @@ import { answered, buttonNames, buttons, createElement, failed, load, loading, r
 
 const { CollapsibleSection } = await load('components/collapsible-section.tsx');
 const { CappedRows, cappedRows } = await load('components/more-row.tsx');
+const { Reorderable } = await load('components/reorderable.tsx');
 const { ProjectGroup } = await load('components/project-group.tsx');
 const { ArchivedRows, SidebarList } = await load('components/sidebar-list.tsx');
+const { SettingsPage } = await load('components/settings-page.tsx');
 const { StyleOverlay } = await load('components/style-overlay.tsx');
 const { ThreadRow, ThreadRowLayout, TreeRow } = await load('components/thread-row.tsx');
 const { usePeer } = await load('hooks/usePeer.ts');
@@ -237,7 +239,7 @@ test('ProjectGroup shows the open thread right after the cap, counts the rest an
     assert.deepEqual(rowIds(group(active)), ['t0', 't1', 't2', 't3', 't4']);
     assert.equal(buttonNames(group(active)).at(-1), 'Ещё 4');
   }
-  assert.deepEqual(rowIds(group('t7', { expanded: false })), []);
+  assert.deepEqual(rowIds(group('t7', { expanded: false })), ['t7']);
 });
 
 test('ProjectGroup shows the root whose nested child is open', () => {
@@ -246,6 +248,131 @@ test('ProjectGroup shows the root whose nested child is open', () => {
     thread('kid', { parentThreadId: 't4' }), thread('grandkid', { parentThreadId: 'kid' }),
   ];
   assert.deepEqual(rowIds(projectGroup(threads, { ctx: context({ activeThreadId: 'grandkid' }) })), ['t0', 't1', 't2', 't4']);
+});
+
+/** The header row of the project: its classes, inline style and `aria-current`. */
+const headerRow = (html) => {
+  const [, attributes, button] = /<div([^>]*group\/project[^>]*)>(<button[^>]*>)/.exec(html);
+  return { current: attributes.includes('bbs-project-current'), attributes, ariaCurrent: /aria-current="([^"]*)"/.exec(button)?.[1] };
+};
+const family = [
+  ...Array.from({ length: 6 }, (_, i) => thread(`t${i}`, { updatedAt: NOW - i })),
+  thread('kid', { parentThreadId: 't5' }), thread('grandkid', { parentThreadId: 'kid' }),
+];
+const collapsed = (activeThreadId, over) => projectGroup(family, { expanded: false, ctx: context({ activeThreadId }), ...over });
+
+test('a collapsed project shows only the open thread, whether it stood in the first rows or behind the cap', () => {
+  for (const active of ['t1', 't4']) {
+    const html = collapsed(active);
+    assert.deepEqual(rowIds(html), [active]);
+    assert.equal(headerOf(html).expanded, 'false');
+    assert.ok(!buttonNames(html).some((name) => name.startsWith('Ещё ')));
+    assert.ok(buttonNames(html).includes('В архив'));
+  }
+});
+
+test('a collapsed project shows a nested open thread without its parent, its children or their counter', (t) => {
+  toggleChildren('kid');
+  t.after(() => toggleChildren('kid'));
+  for (const active of ['t5', 'kid', 'grandkid']) {
+    const html = collapsed(active);
+    assert.deepEqual(rowIds(html), [active]);
+    assert.ok(!buttonNames(html).some((name) => /дочерние/.test(name)));
+    assert.equal(textOf(html.slice(html.indexOf('data-bbs-row'))).includes(`Title ${active}сейчас`), true);
+  }
+});
+
+test('the project of the open thread is highlighted in its colour and marked for screen readers, open or collapsed', () => {
+  const chip = { icon: 'Folder', color: '#30a46c' };
+  for (const expanded of [true, false]) for (const active of ['t1', 't4', 'grandkid']) {
+    const header = headerRow(collapsed(active, { expanded, chip }));
+    assert.equal(header.current, true);
+    assert.match(header.attributes, /--bbs-project:#30a46c/);
+    assert.equal(header.ariaCurrent, 'true');
+  }
+});
+
+test('no open thread, or one of another project: no highlight, no row under the collapsed project', () => {
+  for (const active of [null, 'elsewhere']) {
+    assert.deepEqual(rowIds(collapsed(active)), []);
+    for (const expanded of [true, false]) {
+      const header = headerRow(collapsed(active, { expanded }));
+      assert.deepEqual([header.current, header.ariaCurrent], [false, undefined]);
+      assert.ok(!header.attributes.includes('--bbs-project'));
+    }
+  }
+});
+
+test('a click on the current project opens the usual list and the next one returns to the single row', (t) => {
+  let expanded = false;
+  const next = () => groupProps(family, { expanded, ctx: context({ activeThreadId: 't4' }), onToggleExpanded: () => { expanded = !expanded; } });
+  const view = live(ProjectGroup, next());
+  t.after(view.unmount);
+  const toggle = () => { view.click('atlas8'); view.show(next()); return rowIds(view.html()); };
+  assert.deepEqual(rowIds(view.html()), ['t4']);
+  assert.deepEqual(toggle(), ['t0', 't1', 't2', 't4']);
+  assert.deepEqual(toggle(), ['t4']);
+});
+
+test('the single row keeps the state the thread waits with', () => {
+  const [section] = inboxSections(family, [project], DEFAULT_PREFS, '', new Set(), NOW, undefined, { id: 't4', state: 'unread' }).projects;
+  const html = collapsed('t4', { section });
+  assert.deepEqual(rowIds(html), ['t4']);
+  assert.match(html, /bbs-s-unread/);
+  assert.ok(buttonNames(html).includes('Закрыть'));
+});
+
+test('dragging the single row moves neither the thread nor the project around it', (t) => {
+  const show = (expanded) => {
+    const children = createElement(ProjectGroup, groupProps(family, { expanded, ctx: context({ activeThreadId: 't1' }) }));
+    const view = live(Reorderable, { kind: 'project', group: 'regular', id: 'p1', ids: ['p1'], onMove: noop, children });
+    t.after(view.unmount);
+    return view;
+  };
+  assert.equal(show(true).startDrag('t1'), true);
+  assert.equal(show(false).startDrag('t1'), false);
+});
+
+test('«Подсвечивать текущий проект» off: no highlight and no row under a collapsed project, at once; the open thread past the cap stays', (t) => {
+  const props = (expanded) => groupProps(family, { expanded, ctx: context({ activeThreadId: 'grandkid' }) });
+  const view = live(ProjectGroup, props(false));
+  t.after(view.unmount);
+  assert.deepEqual(rowIds(view.html()), ['grandkid']); // the setting is missing: on
+  sdk.settings.highlightCurrentProject = false;
+  for (const [expanded, rows] of [[false, []], [true, ['t0', 't1', 't2', 't5']]]) {
+    view.show(props(expanded));
+    assert.deepEqual(rowIds(view.html()), rows);
+    const html = render(ProjectGroup, props(expanded));
+    const header = headerRow(html);
+    assert.deepEqual([header.current, header.ariaCurrent], [false, undefined]);
+    assert.ok(!html.includes('font-semibold') && !html.includes('--bbs-project'));
+  }
+  sdk.settings.highlightCurrentProject = true;
+  view.show(props(false));
+  assert.deepEqual(rowIds(view.html()), ['grandkid']);
+});
+
+test('the settings page shows the switch of the current project after the project limit, saves it and resets it', (t) => {
+  const label = 'Подсвечивать текущий проект';
+  const box = () => {
+    const html = render(SettingsPage);
+    const names = [...html.matchAll(/<(?:input|select)\b[^>]*aria-label="([^"]*)"/g)].map((match) => match[1]);
+    assert.equal(names[names.indexOf('Тредов в открытом проекте') + 1], label);
+    assert.ok(html.includes('Проект открытого треда получает фон цвета своей иконки. Если проект свёрнут, под ним виден открытый тред.'));
+    return new RegExp(`<input[^>]*aria-label="${label}"[^>]*>`).exec(html)[0].includes('checked');
+  };
+  assert.equal(box(), true);
+  const saved = [];
+  sdk.mutations.settings_set = async (patch) => { saved.push(patch); };
+  const view = live(SettingsPage, {});
+  t.after(view.unmount);
+  view.check(label, false);
+  sdk.settings.highlightCurrentProject = false;
+  assert.equal(box(), false);
+  view.show({});
+  view.click('Сбросить всё');
+  assert.deepEqual(saved[0], { highlightCurrentProject: false });
+  assert.equal(saved[1].highlightCurrentProject, null);
 });
 
 /** A project of t0..t8 with five rows and `active` open, on the screen; drops change its order as in the list. */

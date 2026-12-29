@@ -13,6 +13,7 @@ class FakeNode {
   constructor(nodeType, nodeName, ownerDocument) {
     Object.assign(this, { nodeType, nodeName, tagName: nodeName, ownerDocument, namespaceURI: 'http://www.w3.org/1999/xhtml', parentNode: null, childNodes: [], attributes: new Map(), style: { setProperty() {} } });
   }
+  get options() { return this.childNodes; } // React reads them on a <select>
   get firstChild() { return this.childNodes[0] ?? null; }
   get lastChild() { return this.childNodes.at(-1) ?? null; }
   get nextSibling() { return this.parentNode?.childNodes[this.parentNode.childNodes.indexOf(this) + 1] ?? null; }
@@ -70,6 +71,11 @@ export function live(component, props) {
       const button = container.all().find((node) => node.nodeName === 'button' && (node.attributes.get('aria-label') ?? node.html.replace(/<[^>]*>/g, '')) === name);
       act(() => handlers(button).onClick(event()));
     },
+    /** Sets the checkbox with this accessible name. */
+    check(name, checked) {
+      const box = container.all().find((node) => node.nodeName === 'input' && node.attributes.get('aria-label') === name);
+      act(() => handlers(box).onChange(event({ target: { checked } })));
+    },
     /** Drags one thread's row onto the upper (`before`) or lower (`after`) half of another's. */
     drop(id, target, half) {
       const row = (threadId) => {
@@ -81,6 +87,14 @@ export function live(component, props) {
       act(() => handlers(row(target)).onDragOver(over));
       act(() => handlers(row(target)).onDrop(over));
       act(() => handlers(row(id)).onDragEnd(event()));
+    },
+    /** Starts a drag on the row's link, as a browser does: the event bubbles until stopped. True when some handler lets it begin. */
+    startDrag(id) {
+      let node = container.all().find((item) => item.attributes?.get('data-thread-id') === id).all().find((item) => item.nodeName === 'a');
+      let prevented = false, stopped = false;
+      const start = event({ preventDefault() { prevented = true; }, stopPropagation() { stopped = true; } });
+      act(() => { for (; node !== null && !stopped; node = node.parentNode) handlers(node).onDragStart?.(start); });
+      return !prevented;
     },
     unmount: () => act(() => root.unmount()),
   };

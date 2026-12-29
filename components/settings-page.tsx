@@ -8,8 +8,10 @@ import { LANGUAGE_SETTINGS } from "../lib/i18n.ts";
 import { LIMIT_DEFAULTS, LIMIT_RANGES, SECTION_COLLAPSED_DEFAULTS, SECTION_IDS, SECTION_TITLE_KEYS, collapsedKey } from "../lib/model.ts";
 import type { CollapsedKey, LimitKey, SectionId } from "../lib/model.ts";
 
-const LIMIT_KEYS = ["projectVisible", "sectionVisible", "moreStep"] as const satisfies readonly LimitKey[];
-const ALL_LIMIT_KEYS = [...LIMIT_KEYS, "recentVisible"] as const satisfies readonly LimitKey[];
+const LIMIT_KEYS = ["sectionVisible", "moreStep"] as const satisfies readonly LimitKey[];
+const ALL_LIMIT_KEYS = ["projectVisible", ...LIMIT_KEYS, "recentVisible"] as const satisfies readonly LimitKey[];
+
+type FlagKey = CollapsedKey | "highlightCurrentProject";
 
 const resetButton = "text-xs text-muted-foreground hover:text-foreground disabled:invisible";
 
@@ -49,9 +51,9 @@ export function SettingsPage() {
   const mutation = experimental_useRpcMutation({ contract: rpcContract, method: "settings_set" });
   // Text being typed per field; absent = show the stored value.
   const [drafts, setDrafts] = useState<Partial<Record<LimitKey, string>>>({});
-  const [errors, setErrors] = useState<Partial<Record<LimitKey | "language" | CollapsedKey, string>>>({});
+  const [errors, setErrors] = useState<Partial<Record<LimitKey | "language" | FlagKey, string>>>({});
 
-  const save = async (key: LimitKey | "language" | CollapsedKey, patch: Parameters<typeof mutation.mutate>[0], done?: () => void) => {
+  const save = async (key: LimitKey | "language" | FlagKey, patch: Parameters<typeof mutation.mutate>[0], done?: () => void) => {
     try {
       await mutation.mutate(patch);
       setErrors((e) => ({ ...e, [key]: undefined }));
@@ -88,7 +90,7 @@ export function SettingsPage() {
   };
   const language = typeof values?.language === "string" ? values.language : "auto";
   const sectionChanged = (id: SectionId) => limits.collapsed[id] !== SECTION_COLLAPSED_DEFAULTS[id];
-  const anyChanged = SECTION_IDS.some(sectionChanged) || ALL_LIMIT_KEYS.some((key) => limits[key] !== LIMIT_DEFAULTS[key]) || language !== "auto";
+  const anyChanged = SECTION_IDS.some(sectionChanged) || ALL_LIMIT_KEYS.some((key) => limits[key] !== LIMIT_DEFAULTS[key]) || !limits.highlightCurrentProject || language !== "auto";
 
   const limitField = (key: LimitKey) => {
     const { min, max } = LIMIT_RANGES[key];
@@ -117,6 +119,31 @@ export function SettingsPage() {
     );
   };
 
+  const flagRow = (key: FlagKey, title: string, checked: boolean, changed: boolean) => (
+    <div key={key} className="flex flex-col gap-1">
+      <div className="flex items-center justify-between gap-2">
+        <label className="flex items-center gap-2 text-sm">
+          <input
+            type="checkbox"
+            className="size-4 accent-current"
+            aria-label={title}
+            checked={checked}
+            onChange={(event) => void save(key, { [key]: event.target.checked })}
+          />
+          {title}
+        </label>
+        <button type="button" className={resetButton} disabled={!changed} onClick={() => void save(key, { [key]: null })}>
+          {t.settingsReset}
+        </button>
+      </div>
+      {errors[key] === undefined ? null : (
+        <span role="alert" className="text-xs text-destructive">
+          {errors[key]}
+        </span>
+      )}
+    </div>
+  );
+
   return (
     <div className="mx-auto flex w-full max-w-md flex-col gap-5 p-6">
       <Field
@@ -140,6 +167,11 @@ export function SettingsPage() {
           ))}
         </select>
       </Field>
+      {limitField("projectVisible")}
+      <div className="flex flex-col gap-1">
+        {flagRow("highlightCurrentProject", t.settingsHighlightProject, limits.highlightCurrentProject, !limits.highlightCurrentProject)}
+        <span className="text-xs text-muted-foreground">{t.settingsHighlightProjectHint}</span>
+      </div>
       {LIMIT_KEYS.map(limitField)}
       <fieldset className="flex flex-col gap-4 rounded-md border border-input p-3">
         <legend className="px-1 text-xs font-medium text-muted-foreground">{t.settingsRecentGroup}</legend>
@@ -148,41 +180,14 @@ export function SettingsPage() {
       <fieldset className="flex flex-col gap-2 rounded-md border border-input p-3">
         <legend className="px-1 text-xs font-medium text-muted-foreground">{t.settingsSectionsGroup}</legend>
         <span className="text-sm font-medium">{t.settingsCollapsedByDefault}</span>
-        {SECTION_IDS.map((id) => {
-          const key = collapsedKey(id);
-          const title = t[SECTION_TITLE_KEYS[id]];
-          return (
-            <div key={id} className="flex flex-col gap-1">
-              <div className="flex items-center justify-between gap-2">
-                <label className="flex items-center gap-2 text-sm">
-                  <input
-                    type="checkbox"
-                    className="size-4 accent-current"
-                    aria-label={title}
-                    checked={limits.collapsed[id]}
-                    onChange={(event) => void save(key, { [key]: event.target.checked })}
-                  />
-                  {title}
-                </label>
-                <button type="button" className={resetButton} disabled={!sectionChanged(id)} onClick={() => void save(key, { [key]: null })}>
-                  {t.settingsReset}
-                </button>
-              </div>
-              {errors[key] === undefined ? null : (
-                <span role="alert" className="text-xs text-destructive">
-                  {errors[key]}
-                </span>
-              )}
-            </div>
-          );
-        })}
+        {SECTION_IDS.map((id) => flagRow(collapsedKey(id), t[SECTION_TITLE_KEYS[id]], limits.collapsed[id], sectionChanged(id)))}
         <span className="text-xs text-muted-foreground">{t.settingsCollapsedByDefaultHint}</span>
       </fieldset>
       <button
         type="button"
         className="self-start rounded-md border border-input px-3 py-1 text-sm hover:bg-accent disabled:opacity-50"
         disabled={!anyChanged}
-        onClick={() => void save("language", { language: null, projectVisible: null, sectionVisible: null, recentVisible: null, moreStep: null, ...Object.fromEntries(SECTION_IDS.map((id) => [collapsedKey(id), null])) }, () => setDrafts({}))}
+        onClick={() => void save("language", { language: null, projectVisible: null, highlightCurrentProject: null, sectionVisible: null, recentVisible: null, moreStep: null, ...Object.fromEntries(SECTION_IDS.map((id) => [collapsedKey(id), null])) }, () => setDrafts({}))}
       >
         {t.settingsResetAll}
       </button>

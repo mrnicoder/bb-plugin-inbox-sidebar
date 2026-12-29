@@ -231,6 +231,20 @@ test('every section has a boolean «<id>Collapsed» setting: default, bilingual,
   assert.equal(w.stored.recentVisible, 200);
 });
 
+test('highlightCurrentProject: a boolean setting, on by default, bilingual, settable and resettable', async () => {
+  const w = await boot();
+  const setting = w.settings.highlightCurrentProject;
+  assert.equal(setting.type, 'boolean');
+  assert.equal(setting.default, true);
+  assert.match(setting.label, /Highlight the current project \/ Подсвечивать текущий проект/);
+  await w.handlers.settings_set({ highlightCurrentProject: false });
+  assert.deepEqual(w.stored, { highlightCurrentProject: false });
+  await w.handlers.settings_set({ highlightCurrentProject: null });
+  assert.deepEqual(w.stored, {});
+  assert.ok(settingsPatchSchema.safeParse({ highlightCurrentProject: true }).success);
+  assert.ok(!settingsPatchSchema.safeParse({ highlightCurrentProject: 'yes' }).success);
+});
+
 test('settings_set: writes values, null resets, a value out of range or not an integer is rejected', async () => {
   const w = await boot();
   await w.handlers.settings_set({ projectVisible: 5, moreStep: 20 });

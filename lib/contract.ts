@@ -42,6 +42,7 @@ export const limitSchema = (key: LimitKey) => {
 export const settingsPatchSchema = z.object({
   language: z.enum(LANGUAGE_SETTINGS as [string, ...string[]]).nullable().optional(),
   projectVisible: limitSchema("projectVisible").nullable().optional(),
+  highlightCurrentProject: z.boolean().nullable().optional(),
   sectionVisible: limitSchema("sectionVisible").nullable().optional(),
   moreStep: limitSchema("moreStep").nullable().optional(),
   recentVisible: limitSchema("recentVisible").nullable().optional(),
