@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { z } from "zod";
 import { MAX_TASK_AGE_MS, runningTaskStarts } from "./lib/background.ts";
 import type { BackgroundCounts } from "./lib/background.ts";
-import { shellTaskCounts, stopServers, waitGone } from "./shell-tasks-server.ts";
+import { finishStop, shellTaskCounts, stopServers } from "./shell-tasks-server.ts";
 
 const ACP_PROVIDER_PREFIX = "acp-";
 const SESSION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -20,13 +20,14 @@ interface ThreadRef {
   providerId?: string;
 }
 
-/** `projectsDir`: the agent's transcript folder; `shellTasksDb`: shell-tasks database. Tests pass temporary ones. */
+/** `projectsDir`: the agent's transcript folder; `shellTasksDb`: shell-tasks database; `stopWaitMs`: time a server gets after SIGTERM. Tests pass their own. */
 export function trackBackground(
   bb: BbPluginApi,
   projectsDir = join(homedir(), ".claude", "projects"),
   shellTasksDb = join(homedir(), ".bb", "plugins", "shell-tasks", "data.db"),
   listenerGroups?: ReadonlySet<number>,
   hostId?: string,
+  stopWaitMs?: number,
 ): { counts: () => Promise<BackgroundCounts>; stop: (threadId: string) => Promise<{ stopped: number; exited: boolean }> } {
   const counts = new Map<string, number>();
   const expiry = new Map<string, ReturnType<typeof setTimeout>>();
@@ -150,15 +151,15 @@ export function trackBackground(
   // Not gated by the ACP `native` flag or the provider: shell-tasks tasks count for every thread.
   return {
     /**
-     * Stops the thread's server tasks and answers only when their process groups are gone (or `exited: false`
-     * after the timeout, nothing is escalated). The supervisor records the stop in its database a moment later, so
-     * the UI refetches after the wait.
+     * Stops the thread's server tasks and answers when their processes are gone, those that ignore SIGTERM by SIGKILL
+     * (`exited: false`: some still run). The supervisor records the stop in its database a moment later, so the UI
+     * refetches after the wait.
      */
     stop: async (threadId) => {
       const groups = await stopServers(threadId, shellTasksDb, listenerGroups, undefined, hostId);
-      const exited = await waitGone(groups);
-      if (groups.length > 0) setTimeout(() => bb.rpc.experimental_invalidate(["background"]), 500).unref?.();
-      return { stopped: groups.length, exited };
+      const exited = await finishStop(groups, stopWaitMs);
+      if (groups.size > 0) setTimeout(() => bb.rpc.experimental_invalidate(["background"]), 1000).unref?.();
+      return { stopped: groups.size, exited };
     },
     counts: async () => {
       let shellCounts: BackgroundCounts;

@@ -8,12 +8,15 @@ import { syncBuiltinESMExports } from 'node:module';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { promisify } from 'node:util';
-import { shellTaskCounts, stopServers, waitGone } from '../shell-tasks-server.ts';
+import { finishStop, shellTaskCounts, stopServers as stopServersRaw, waitGone } from '../shell-tasks-server.ts';
+
+/** The signalled process group ids; `stopServers` maps each one to its task's start time. */
+const stopServers = async (...args) => [...(await stopServersRaw(...args)).keys()];
 
 async function tasksDb(rows) {
   const path = join(await mkdtemp(join(tmpdir(), 'bbs-shell-')), 'data.db');
   const db = new DatabaseSync(path);
-  db.exec('create table tasks (id text primary key, thread_id text, host_id text, status text, pid integer, cleared_at integer)');
+  db.exec('create table tasks (id text primary key, thread_id text, host_id text, status text, pid integer, cleared_at integer, started_at integer default 5000)');
   const insert = db.prepare('insert into tasks (id, thread_id, host_id, status, pid, cleared_at) values (?, ?, ?, ?, ?, ?)');
   rows.forEach(([thread, status, pid, clearedAt, host], i) => insert.run(`task-${i}`, thread, host ?? 'H', status, pid, clearedAt ?? null));
   db.close();
@@ -194,7 +197,68 @@ test('stopServers: a hung ps confirms no supervisor, so nothing is signalled', a
   const path = await tasksDb([['A', 'running', 641]]);
   const signalled = [];
   await withTools({ ps: 'echo "node host.js --shell-task-supervisor"; exec /bin/sleep 2' }, async () => {
-    assert.deepEqual(await hurried.stopServers('A', path, new Set([641]), (pgid) => signalled.push(pgid), 'H'), []);
+    assert.deepEqual(await hurried.stopServers('A', path, new Set([641]), (pgid) => signalled.push(pgid), 'H'), new Map());
   });
   assert.deepEqual(signalled, []);
+});
+
+test('stopServers: hands over the start time of each signalled task', async () => {
+  const path = await tasksDb([['A', 'running', 651], ['A', 'running', 652]]);
+  assert.deepEqual(await stopServersRaw('A', path, new Set([652]), () => {}, 'H', () => true), new Map([[652, 5000]]));
+});
+
+const T0 = 1_000_000_000;
+const uid = process.getuid();
+const proc = (pid, pgid, more = {}) => ({ pid, pgid, uid, startedAt: T0, command: 'bun', ...more });
+
+/** Runs `finishStop` for `groups` over fake processes; a SIGKILL removes one unless it is in `unkillable`. */
+async function finish(groups, procs, { unkillable = [], onList = () => {} } = {}) {
+  let alive = procs;
+  const killed = [];
+  const list = async () => {
+    alive = onList(alive) ?? alive;
+    return alive;
+  };
+  const kill = (pid) => {
+    killed.push(pid);
+    if (!unkillable.includes(pid)) alive = alive.filter((p) => p.pid !== pid);
+  };
+  const exited = await finishStop(new Map(groups), 10, list, kill, 10, 1);
+  return { exited, killed };
+}
+
+test('finishStop: SIGKILL goes to the survivors of the stopped group, never to its supervisor or another group', async () => {
+  const procs = [proc(700, 700), proc(701, 700), proc(702, 700), proc(800, 800), proc(801, 800)];
+  assert.deepEqual(await finish([[700, T0]], procs), { exited: true, killed: [701, 702] });
+});
+
+test('finishStop: no SIGKILL when SIGTERM was enough, even while the supervisor still lives', async () => {
+  let lists = 0;
+  const onList = (alive) => (++lists === 3 ? alive.filter((p) => p.pid !== 701) : alive);
+  assert.deepEqual(await finish([[700, T0]], [proc(700, 700), proc(701, 700)], { onList }), { exited: true, killed: [] });
+  assert.deepEqual(await finish([[700, T0]], []), { exited: true, killed: [] });
+  assert.deepEqual(await finish([], [proc(701, 700)]), { exited: true, killed: [] });
+});
+
+test('finishStop: a member of another user, one older than the task, pid 1 and this process are never signalled', async () => {
+  for (const member of [proc(701, 700, { uid: uid + 1 }), proc(701, 700, { startedAt: T0 - 2001 }), proc(1, 700), proc(process.pid, 700)]) {
+    assert.deepEqual(await finish([[700, T0]], [proc(700, 700), member]), { exited: false, killed: [] });
+  }
+  // ps cuts the start time to a whole second, so a process of the task may look slightly older than it.
+  assert.deepEqual(await finish([[700, T0]], [proc(701, 700, { startedAt: T0 - 999 })]), { exited: true, killed: [701] });
+});
+
+test("finishStop: the supervisor's own ps is not a survivor", async () => {
+  const ps = proc(702, 700, { command: 'ps', uid: 0 });
+  assert.deepEqual(await finish([[700, T0]], [proc(700, 700), ps]), { exited: true, killed: [] });
+});
+
+test('finishStop: a survivor of SIGKILL is reported, one that exited before its signal is not an error', async () => {
+  assert.deepEqual(await finish([[700, T0]], [proc(701, 700)], { unkillable: [701] }), { exited: false, killed: [701] });
+  let alive = [proc(701, 700)];
+  const gone = () => {
+    alive = [];
+    throw Object.assign(new Error('kill ESRCH'), { code: 'ESRCH' });
+  };
+  assert.equal(await finishStop(new Map([[700, T0]]), 5, async () => alive, gone, 5, 1), true);
 });

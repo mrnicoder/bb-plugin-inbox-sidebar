@@ -208,7 +208,7 @@ The plugin has no telemetry. By default it opens no network connection of its ow
 | `~/.bb-machines/<host>/host-id`, only with a second laptop set up | To tell the two machines apart |
 | `lsof` and `ps` | To find servers and to check a process before stopping it |
 
-- **Stop server** sends `SIGTERM` to that thread's server tasks only, after it checks that each one is a shell-tasks process. It never sends `SIGKILL`.
+- **Stop server** sends `SIGTERM` to that thread's server tasks only, after it checks that each one is a shell-tasks process. A process that still runs after 8 seconds gets `SIGKILL`; the shell-tasks supervisor never does, so it can record the result.
 - An optional second-laptop link is off until you run `bb inbox-sidebar peer set <https url>`. It connects to the address you give it. [What it exchanges](docs/development.md#second-laptop).
 - Once bb itself starts to report background tasks of ACP threads, the plugin sends you one notice through bb's `push-notifications` plugin, with a thread id in it.
 

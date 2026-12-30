@@ -96,29 +96,80 @@ export async function shellTaskCounts(
   return Object.fromEntries(counts);
 }
 
-/** True while any process of the group exists (signal 0 only probes). EPERM means it exists but is not ours. */
-function groupAlive(pgid: number): boolean {
-  try {
-    process.kill(-pgid, 0);
-    return true;
-  } catch (cause) {
-    return (cause as NodeJS.ErrnoException).code === "EPERM";
-  }
+interface Process {
+  pid: number;
+  pgid: number;
+  uid: number;
+  startedAt: number;
+  command: string;
 }
 
-/** Waits until every process group is gone; false when some still run after `timeoutMs`. `alive` is injected by tests. */
+/** Every process of this machine. `ps` gives start times as whole seconds. */
+async function listProcesses(): Promise<Process[]> {
+  const env = { ...process.env, LC_ALL: "C", TZ: "UTC" };
+  const { stdout } = await exec("ps", ["-axo", "pid=,pgid=,uid=,lstart=,comm="], { env, timeout: PS_TIMEOUT_MS, maxBuffer: 16 * 1024 * 1024 });
+  return [...stdout.matchAll(/^ *(\d+) +(\d+) +(\d+) +(\w+ +\w+ +\d+ +[\d:]+ +\d+) +(.+?) *$/gm)].map(([, pid, pgid, uid, start, command]) => ({
+    pid: Number(pid),
+    pgid: Number(pgid),
+    uid: Number(uid),
+    startedAt: Date.parse(`${start} UTC`),
+    command: command!,
+  }));
+}
+
+/** Waits until no process group is `alive`; false when some still are after `timeoutMs`. */
 export async function waitGone(
   pgids: readonly number[],
-  timeoutMs = 8000,
-  alive: (pgid: number) => boolean = groupAlive,
+  timeoutMs: number,
+  alive: (pgid: number) => boolean | Promise<boolean>,
   pollMs = 100,
 ): Promise<boolean> {
   const deadline = Date.now() + timeoutMs;
-  while (pgids.some(alive)) {
-    if (Date.now() >= deadline) return false;
-    await new Promise((resolve) => setTimeout(resolve, pollMs));
+  for (const pgid of pgids) {
+    while (await alive(pgid)) {
+      if (Date.now() >= deadline) return false;
+      await new Promise((resolve) => setTimeout(resolve, pollMs));
+    }
   }
   return true;
+}
+
+/** A process of the task may look this much older than the task: `ps` cuts start times to whole seconds. */
+const START_TOLERANCE_MS = 2000;
+
+/**
+ * Waits for the groups `stopServers` signalled (group id → start time of the task) to end, and sends SIGKILL to
+ * what outlives SIGTERM. The group leader is the shell-tasks supervisor: it ignores SIGTERM, records the result
+ * once the other members are gone and then exits, so it is neither waited for nor killed.
+ * True when no member but the leader is left. The other arguments are injected by tests.
+ */
+export async function finishStop(
+  groups: ReadonlyMap<number, number>,
+  waitMs = 8000,
+  list: () => Promise<Process[]> = listProcesses,
+  kill: (pid: number) => void = (pid) => process.kill(pid, "SIGKILL"),
+  killWaitMs = 2000,
+  pollMs = 100,
+): Promise<boolean> {
+  // The supervisor polls its group with a `ps` of its own, which is a member too; it skips that one the same way.
+  const members = async (pgid: number) => (await list()).filter((p) => p.pgid === pgid && p.pid !== pgid && p.command !== "ps");
+  const alive = async (pgid: number) => (await members(pgid)).length > 0;
+  // Each group on its own: once seen empty, its id is never used again.
+  const ended = await Promise.all(
+    [...groups].map(async ([pgid, startedAt]) => {
+      if (await waitGone([pgid], waitMs, alive, pollMs)) return true;
+      for (const { pid, uid, startedAt: born } of await members(pgid)) {
+        if (pid <= 1 || pid === process.pid || uid !== process.getuid?.() || !(born >= startedAt - START_TOLERANCE_MS)) continue;
+        try {
+          kill(pid);
+        } catch (cause) {
+          if ((cause as NodeJS.ErrnoException).code !== "ESRCH") throw cause; // it exited meanwhile: that is the goal
+        }
+      }
+      return waitGone([pgid], killWaitMs, alive, pollMs);
+    }),
+  );
+  return ended.every(Boolean);
 }
 
 /**
@@ -127,7 +178,7 @@ export async function waitGone(
  * that thread whose process group holds a TCP listener, so a reused or foreign pid is never signalled.
  * Only rows of this machine whose pid is a live shell-tasks supervisor are signalled. The lsof listing is always
  * a fresh one; without lsof nothing is signalled and the call rejects.
- * Returns the signalled process group ids. `signal`, `hostId` and `supervisor` are injected by tests.
+ * Returns the signalled process group ids with the start time of each task, for `finishStop`. `signal`, `hostId` and `supervisor` are injected by tests.
  */
 export async function stopServers(
   threadId: string,
@@ -136,18 +187,20 @@ export async function stopServers(
   signal: (pgid: number) => void = (pgid) => process.kill(-pgid, "SIGTERM"),
   hostId?: string,
   supervisor: (pid: number) => boolean | Promise<boolean> = isSupervisor,
-): Promise<number[]> {
-  if (!existsSync(dbPath)) return [];
+): Promise<Map<number, number>> {
+  const signalled = new Map<number, number>();
+  if (!existsSync(dbPath)) return signalled;
   const db = new DatabaseSync(dbPath, { readOnly: true });
-  let pids: number[];
+  let rows: { pid: number; started_at: number }[];
   try {
     const local = hostId ?? readLocalHostId();
-    const rows = db.prepare(`${RUNNING_TASKS} and thread_id = ? and host_id = ?`).all(threadId, local) as { pid: number | null }[];
-    pids = rows.flatMap((row) => (row.pid === null ? [] : [row.pid]));
+    rows = db
+      .prepare("select pid, started_at from tasks where status = 'running' and cleared_at is null and pid is not null and thread_id = ? and host_id = ?")
+      .all(threadId, local) as typeof rows;
   } finally {
     db.close();
   }
-  if (pids.length === 0) return [];
+  if (rows.length === 0) return signalled;
   let groups: ReadonlySet<number>;
   try {
     groups = listenerGroups ?? (await readListenerGroups());
@@ -155,13 +208,12 @@ export async function stopServers(
     if (!lsofMissing(cause)) throw cause;
     throw new Error("lsof is not installed on the bb server's machine: servers cannot be recognised, nothing was stopped", { cause });
   }
-  const signalled: number[] = [];
-  for (const pgid of pids) {
+  for (const { pid: pgid, started_at: startedAt } of rows) {
     // Checked right before its own signal, so that no other wait sits between the two.
     if (!groups.has(pgid) || !(await supervisor(pgid))) continue;
     try {
       signal(pgid);
-      signalled.push(pgid);
+      signalled.set(pgid, startedAt);
     } catch (cause) {
       if ((cause as NodeJS.ErrnoException).code !== "ESRCH") throw cause; // the group exited meanwhile: that is the goal
     }

@@ -1,6 +1,8 @@
 // ACP background stopgap: transcript parsing, merge into activity, server tracking on thread events.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
 import { mkdir, mkdtemp, readFile, writeFile, appendFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -81,7 +83,7 @@ test('withBackground gives the same object for the same thread and numbers, a ne
 // Agent session ids are UUIDs; derive a stable one per test thread id.
 const uuidOf = (threadId) => `00000000-0000-4000-8000-${Buffer.from(threadId).toString('hex').padStart(12, '0')}`;
 
-async function bootTracker({ threads = [], files = {}, sessionOf = uuidOf, shellTasksDb, listenerGroups, hostId } = {}) {
+async function bootTracker({ threads = [], files = {}, sessionOf = uuidOf, shellTasksDb, listenerGroups, hostId, stopWaitMs } = {}) {
   const dir = await mkdtemp(join(tmpdir(), 'bbs-bg-'));
   await mkdir(join(dir, '-Users-x-proj'));
   // Never read the real ~/.bb shell-tasks database: default to a path that does not exist.
@@ -102,10 +104,11 @@ async function bootTracker({ threads = [], files = {}, sessionOf = uuidOf, shell
       },
     },
   };
-  const tracker = trackBackground(bb, dir, shellDb, listenerGroups, hostId);
+  const tracker = trackBackground(bb, dir, shellDb, listenerGroups, hostId, stopWaitMs);
   w.transcript = (threadId) => join(dir, '-Users-x-proj', `${uuidOf(threadId)}.jsonl`);
   w.emit = (name, thread) => Promise.all((w.events[name] ?? []).map((h) => h({ thread })));
   w.counts = tracker.counts;
+  w.stop = tracker.stop;
   w.dispose = () => w.disposers.forEach((fn) => fn());
   return w;
 }
@@ -301,4 +304,39 @@ test('server: any other lsof failure is logged and rejects', async () => {
   assert.equal(w.warns.length, 1);
   assert.match(w.warns[0], /background_get.*lsof/s);
   w.dispose();
+});
+
+// Like the shell-tasks supervisor: leads the group, ignores SIGTERM, reports its command's end and then exits itself.
+const STUBBORN_SERVER = `
+  process.on('SIGTERM', () => {});
+  require('node:net').createServer().listen(0, '127.0.0.1', () => console.log('ready ' + process.pid));`;
+const SUPERVISOR = `
+  process.on('SIGTERM', () => {});
+  require('node:child_process').spawn(process.execPath, ['-e', ${JSON.stringify(STUBBORN_SERVER)}], { stdio: 'inherit' })
+    .on('exit', (code, signal) => console.log('ended by ' + signal));`;
+
+test('server: stop ends a server that ignores SIGTERM and lets its supervisor finish by itself', async () => {
+  const startedAt = Date.now();
+  const leader = spawn(process.execPath, ['-e', SUPERVISOR, '--', '--shell-task-supervisor'], { detached: true, stdio: ['ignore', 'pipe', 'inherit'] });
+  const closed = once(leader, 'close');
+  let output = '';
+  leader.stdout.setEncoding('utf8').on('data', (chunk) => { output += chunk; });
+  try {
+    while (!output.includes('ready ')) await once(leader.stdout, 'data');
+    const child = Number(/ready (\d+)/.exec(output)[1]);
+    const shellTasksDb = join(await mkdtemp(join(tmpdir(), 'bbs-shell-')), 'data.db');
+    const db = new DatabaseSync(shellTasksDb);
+    db.exec('create table tasks (thread_id text, host_id text, status text, pid integer, started_at integer, cleared_at integer)');
+    db.prepare("insert into tasks values ('t1', 'H', 'running', ?, ?, null)").run(leader.pid, startedAt);
+    db.close();
+    const w = await bootTracker({ shellTasksDb, listenerGroups: new Set([leader.pid]), hostId: 'H', stopWaitMs: 500 });
+    assert.deepEqual(await w.stop('t1'), { stopped: 1, exited: true });
+    assert.deepEqual(await closed, [0, null]); // the supervisor exited by itself, no signal ended it
+    assert.match(output, /ended by SIGKILL/);
+    assert.throws(() => process.kill(child, 0), { code: 'ESRCH' });
+    w.dispose();
+  } finally {
+    // Only the group this test spawned, and only while its leader still runs.
+    if (leader.exitCode === null && leader.signalCode === null) process.kill(-leader.pid, 'SIGKILL');
+  }
 });
