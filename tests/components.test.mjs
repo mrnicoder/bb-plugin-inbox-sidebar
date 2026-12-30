@@ -520,6 +520,15 @@ test('settings, provider icons: a pick from the catalog is stored, «Авто» 
   assert.equal(page.state.saved.at(-1).highlightStrength, null);
 });
 
+test('settings, provider icons: the providers are listed by name, the source list stays as it was', (t) => {
+  const providers = [{ id: 'z', displayName: 'opencode' }, { id: 'a', displayName: 'Codex' }, { id: 'm', displayName: 'Antigravity' }];
+  sdk.providers = [...providers];
+  const page = settingsPage(t);
+  const names = [...page.html().matchAll(/aria-label="Выбрать иконку: ([^"]*)"/g)].map((match) => match[1]);
+  assert.deepEqual(names, ['Antigravity', 'Codex', 'opencode']);
+  assert.deepEqual(sdk.providers, providers);
+});
+
 /** The brand cells of the catalog (or of an open picker) on the screen: what stands in the first and in the second place. */
 const brandCells = (page, scope) => [...page.document.querySelector(scope).querySelectorAll('[data-brand]')]
   .map((brand) => brand.childNodes.map((child) => child.attributes.get('title') ?? ''));
@@ -530,7 +539,7 @@ test('settings, icon catalog: columns without gaps, the API variant right under 
   const scope = `section[aria-label="Все поддерживаемые иконки (${PROVIDER_ICON_VARIANTS.size})"]`;
   assert.deepEqual(titles(), [...PROVIDER_ICON_VARIANTS.keys()]);
   const cells = brandCells(page, scope);
-  assert.deepEqual(cells.slice(0, 3), [['claude', 'claude-api'], ['openai', 'openai-api'], ['antigravity']]);
+  assert.deepEqual(cells.slice(0, 3), [['amp', 'amp-api'], ['antigravity'], ['aws', 'aws-api']]);
   // CSS columns: the page order runs down the first column, then the next one.
   const brand = page.document.querySelector(`${scope} [data-brand]`);
   assert.match(brand.attributes.get('class'), /\bbreak-inside-avoid\b/);
@@ -552,7 +561,7 @@ test('settings, icon picker: one brand per row, the API variant on the right, «
   page.click('Выбрать иконку: Mystery');
   const scope = 'section[aria-label="Иконки провайдеров"]';
   const rows = brandCells(page, scope);
-  assert.deepEqual(rows.slice(0, 3), [['claude', 'claude-api'], ['openai', 'openai-api'], ['antigravity', '']]);
+  assert.deepEqual(rows.slice(0, 3), [['amp', 'amp-api'], ['antigravity', ''], ['aws', 'aws-api']]);
   assert.ok(rows.every((row) => row.length === 2));
   assert.match(page.document.querySelector(`${scope} [data-brand]`).attributes.get('class'), /\bgrid-cols-2\b/);
   const auto = [...page.document.querySelectorAll(`${scope} button`)].find((button) => button.html.endsWith('>Авто</button>'));

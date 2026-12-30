@@ -270,3 +270,11 @@ test('search: blank shows everything; letters of another alphabet, signs and unk
   for (const query of ['', '   ']) assert.equal(searchProviderIcons(query).length, PROVIDER_ICON_VARIANTS.size);
   for (const query of ['клод', 'ничего', '***', '-', '()', '?', '日本', '🙂', 'xyzzy', 'claude zzz', 'claude клод']) assert.deepEqual(searchProviderIcons(query), [], query);
 });
+
+test('the catalog ids are sorted by brand, the API variant right after its brand', () => {
+  const ids = [...PROVIDER_ICON_VARIANTS.keys()];
+  const brands = [...new Set(ids.map((id) => id.replace(/-api$/, '')))];
+  assert.deepEqual(brands, [...brands].sort((a, b) => a.localeCompare(b)));
+  for (const [index, id] of ids.entries()) if (id.endsWith('-api')) assert.equal(ids[index - 1], id.replace(/-api$/, ''), id);
+  assert.deepEqual(searchProviderIcons(''), ids);
+});

@@ -327,7 +327,7 @@ export function SettingsPage() {
               <span className={hintText}>{t.settingsProviderIconsNone}</span>
             ) : (
               <div className="flex flex-col gap-1.5">
-                {providers.map((provider) => {
+                {[...providers].sort((a, b) => a.displayName.localeCompare(b.displayName)).map((provider) => {
                   const picked = prefs.providerIcons[provider.id];
                   const open = picking === provider.id;
                   return (

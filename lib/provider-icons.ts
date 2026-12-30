@@ -258,13 +258,16 @@ export interface ProviderIconChoice {
 /**
  * Every icon of the catalog by id. A brand with both a subscription and an API connection has two: `<key>` and `<key>-api`.
  * Claude's API variant is an entry of its own.
+ * The ids are sorted by brand, the API variant right after its brand: the catalog and the picker show them in this order.
  */
 export const PROVIDER_ICON_VARIANTS: ReadonlyMap<string, ProviderIconChoice> = new Map(
-  (Object.keys(PROVIDER_ICON_ENTRIES) as ProviderIconKey[]).flatMap((key): [string, ProviderIconChoice][] => {
-    if (key === "claude-api") return [[key, { key, api: true }]];
-    const base: [string, ProviderIconChoice] = [key, { key, api: false }];
-    return key === "claude" || API_BADGE_COLORS[key] === undefined ? [base] : [base, [`${key}-api`, { key, api: true }]];
-  }),
+  (Object.keys(PROVIDER_ICON_ENTRIES) as ProviderIconKey[])
+    .flatMap((key): [string, ProviderIconChoice][] => {
+      if (key === "claude-api") return [[key, { key, api: true }]];
+      const base: [string, ProviderIconChoice] = [key, { key, api: false }];
+      return key === "claude" || API_BADGE_COLORS[key] === undefined ? [base] : [base, [`${key}-api`, { key, api: true }]];
+    })
+    .sort(([a, { api: aApi }], [b, { api: bApi }]) => a.replace(/-api$/, "").localeCompare(b.replace(/-api$/, "")) || Number(aApi) - Number(bApi)),
 );
 
 /** The icon the user picked for the provider (`picked` is an id from PROVIDER_ICON_VARIANTS), else the automatic one; null = bb's own icon. */
