@@ -6,14 +6,14 @@ import { PROVIDER_ICON_VARIANTS, searchProviderIcons } from "../lib/provider-ico
 import type { ProviderIconChoice } from "../lib/provider-icons.ts";
 import { CatalogIcon } from "./provider-icon.tsx";
 
-const cell = "flex min-w-0 items-center gap-2 text-xs";
-/** On a phone bb raises `text-xs` to 14 px; there the longest id, `githubcopilot-api`, fits half of a 375 px screen only at 13 px and with small gaps. */
-const catalogColumns = "columns-2 gap-x-3 max-md:gap-x-2 max-md:pointer-coarse:[--text-xs:0.8125rem]";
+const cell = "flex min-w-0 items-center gap-2 text-xs max-md:gap-1";
+/** On a phone bb raises `text-xs` to 14 px; there the longest id, `githubcopilot-api`, fits a 375 px screen in two columns only at 13 px and with small gaps. */
+const phoneText = "max-md:pointer-coarse:[--text-xs:0.8125rem]";
 
 /**
  * Every provider icon with a search field, grouped by brand: the subscription icon and its API variant (`<brand>-api`).
  * The list reads down its columns, the API variant right under the icon, all rows alike. The picker (`onPick`: the icons are buttons, «Auto» (undefined) comes first)
- * gives a brand one row with the API variant on the right; there a variant the brand or the search lacks leaves its place empty.
+ * gives a brand one row with the API variant on the right (on a phone in the wider column: its icon and its id are longer); there a variant the brand or the search lacks leaves its place empty.
  */
 export function IconCatalog({ picked, onPick, className }: {
   picked?: string;
@@ -39,7 +39,7 @@ export function IconCatalog({ picked, onPick, className }: {
       </>
     );
     return onPick === undefined ? (
-      <div key={id} className={cn(cell, "min-h-7 max-md:gap-1")} title={id}>{content}</div>
+      <div key={id} className={cn(cell, "min-h-7")} title={id}>{content}</div>
     ) : (
       <button key={id} type="button" aria-label={id} aria-pressed={picked === id} title={id} className={pickCell} onClick={() => onPick(id)}>
         {content}
@@ -55,14 +55,14 @@ export function IconCatalog({ picked, onPick, className }: {
         value={query}
         onChange={(event) => setQuery(event.target.value)}
       />
-      <div className={cn(onPick === undefined ? catalogColumns : "flex flex-col gap-1", className)}>
+      <div className={cn(phoneText, onPick === undefined ? "columns-2 gap-x-3 max-md:gap-x-2" : "flex flex-col gap-1", className)}>
         {onPick === undefined ? null : (
           <button type="button" aria-pressed={picked === undefined} className={cn(pickCell, "shrink-0")} onClick={() => onPick(undefined)}>
             {t.settingsProviderIconsAuto}
           </button>
         )}
         {[...brands].map(([brand, [subscription, api]]) => (
-          <div key={brand} data-brand={brand} className={onPick === undefined ? "break-inside-avoid" : "grid shrink-0 grid-cols-2 gap-x-3"}>
+          <div key={brand} data-brand={brand} className={onPick === undefined ? "break-inside-avoid" : "grid shrink-0 grid-cols-2 gap-x-3 max-md:grid-cols-[5fr_7fr] max-md:gap-x-1"}>
             {subscription !== undefined ? variant(subscription) : onPick === undefined ? null : <span />}
             {api !== undefined ? variant(api) : onPick === undefined ? null : <span />}
           </div>

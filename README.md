@@ -155,7 +155,7 @@ Open the plugin's icon in bb's left rail. Changes apply at once. A **Reset** but
 | Sections: Order | arrows | as in the table at the top | Moves a section up or down. |
 | Updated provider icons | on, off | on | Coloured provider logos in the bar above a thread and in bb's Provider Usage panel. Off: bb's own logos. |
 
-<img src="docs/screenshots/settings-sections.png" width="420" alt="Lower part of the settings page: Recent, sections collapsed by default, Reset all">
+<img src="docs/screenshots/settings-sections.png" width="420" alt="Sections group on the settings page: Show, Collapse and Order for every section">
 
 A few setups to start from:
 
