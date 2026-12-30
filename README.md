@@ -13,7 +13,7 @@
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/hero-dark.png">
-  <img src="docs/screenshots/hero-light.png" width="900" alt="bb with Inbox Sidebar: threads that wait for you on top, then drafts, working threads, servers and a tree of projects">
+  <img src="docs/screenshots/hero-light.png" width="900" alt="bb with Inbox Sidebar: threads that wait for you on top, then drafts, working threads, servers and a tree of projects. Child threads sit under their parents; the current project and the open thread are highlighted in the project colour">
 </picture>
 
 </div>
@@ -58,7 +58,7 @@ The mark in front of a title tells you why the thread is there:
 
 ## Clear the list the way you clear mail
 
-<img src="docs/screenshots/later.png" width="760" alt="Thread menu with Later, Close and Icon and colour">
+<img src="docs/screenshots/later.png" width="760" alt="Thread menu with Later, Close and Project icon and colour, and the Undo bar at the bottom">
 
 - **Later** moves a thread to the bottom with a clock. It stays there until the agent asks you something, the run fails or the thread runs again.
 - **Close** marks a finished thread read and sends it back to its project.
@@ -80,7 +80,7 @@ You find the same actions on the row, in the right-click menu and in the thread 
 
 ## Use the bar above the thread
 
-<img src="docs/screenshots/header.png" width="760" alt="The bar above a thread, with five numbered parts">
+<img src="docs/screenshots/header.png" width="760" alt="The bar above a thread, with five numbered parts; the agent logo is in the brand's colour">
 
 The plugin also replaces the title at the top of an open thread. From left to right:
 
@@ -120,7 +120,7 @@ Open the dialog from the bar above a thread, from the palette button on a projec
 
 ### Put projects in your order
 
-<img src="docs/screenshots/project-row.png" width="420" alt="Projects in the sidebar: pinned ones on top, buttons on the hovered row, the Hidden section below">
+<img src="docs/screenshots/project-row.png" width="420" alt="Projects in the sidebar: pinned ones on top, the current project highlighted with its open thread under it, buttons on the hovered row, the Hidden section below">
 
 The project of the open thread is highlighted in its own colour, and the open thread gets a lighter tint with a stripe on the left. While that project is collapsed, the open thread still shows under it as a single row.
 
@@ -169,6 +169,8 @@ A few setups to start from:
 You can rebind the four shortcuts above in bb.
 
 ### Pick the provider icons
+
+<img src="docs/screenshots/provider-icons.png" width="760" alt="Settings page: Provider icons with bb's logo next to the new one for each of your providers, and below it the catalog of all 98 icons">
 
 The plugin matches an icon to each of your agent providers by name. Under **Provider icons** you see bb's logo next to the new one. **Choose** opens the list to pick another icon, and **Auto** brings the automatic one back. A provider the plugin does not know keeps bb's logo.
 
