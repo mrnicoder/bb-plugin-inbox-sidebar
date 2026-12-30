@@ -42,6 +42,8 @@ The same demo as [video](docs/demo.mp4), 82 seconds. Projects and threads in it 
 | **Projects** | All other threads, one group per project. Pinned projects stay on top. |
 | **Hidden** | Projects you put out of sight, one click away. |
 
+Child threads in **Waiting for you** and **Working** sit under their parent. If the parent itself is not in the section, its title heads the group; click it to fold the group.
+
 The mark in front of a title tells you why the thread is there:
 
 | Mark | Meaning |
@@ -87,7 +89,7 @@ The plugin also replaces the title at the top of an open thread. From left to ri
 | **1** | Project icon and name | Shows the project of this thread. Click to change the project's icon and colour. |
 | **2** | **+** | Starts a new thread in the same project. |
 | **3** | Thread title | Click to rename the thread. `Enter` or a click elsewhere saves, `Esc` cancels. |
-| **4** | Agent logo | Shows which agent provider runs this thread. Hover to read its name. |
+| **4** | Agent logo | Shows which agent provider runs this thread, in the brand's colours. An `API` badge marks an API connection. Hover to read its name. |
 | **5** | **⋯** | Opens the thread menu: bb's own actions plus **Later**, **Close** and **Project icon and colour**. **Close** is there while the thread is unread, failed or postponed, and while it stays in Waiting for you after you opened it. |
 
 Rename a thread without leaving it:
@@ -120,7 +122,7 @@ Open the dialog from the bar above a thread, from the palette button on a projec
 
 <img src="docs/screenshots/project-row.png" width="420" alt="Projects in the sidebar: pinned ones on top, buttons on the hovered row, the Hidden section below">
 
-The project of the open thread is highlighted in its own colour. While that project is collapsed, the open thread still shows under it as a single row.
+The project of the open thread is highlighted in its own colour, and the open thread gets a lighter tint with a stripe on the left. While that project is collapsed, the open thread still shows under it as a single row.
 
 Hover a project row to see its buttons. On a phone they show while the project is open:
 
@@ -135,18 +137,23 @@ Drag projects to change their order; pinned ones move among the pinned. Drag thr
 
 <img src="docs/screenshots/settings.png" width="760" alt="Settings page of Inbox Sidebar">
 
-Open the plugin's icon in bb's left rail. Changes apply at once, and every field has its own **Reset**.
+Open the plugin's icon in bb's left rail. Changes apply at once. A **Reset** button appears next to what you changed, and **Reset all** at the bottom brings back every default.
 
 | Setting | Values | Default | What changes |
 |---|---|---|---|
 | Language | Auto, English, Русский | Auto | Auto follows your browser. |
 | Threads in an open project | 0–50 | 3 | Finished threads fill the project up to this number before **More**. Threads that wait or work always show and count towards it. The open thread always shows, even past the limit. The archive uses the same limit. |
 | Highlight the current project | on, off | on | The project of the open thread gets a background in its icon colour. If that project is collapsed, the open thread shows under it. |
+| Highlight the open thread | on, off | on | The row of the open thread gets a tint and a stripe in its project colour. Off: a grey background. |
+| Highlight strength | Soft, Normal, Strong | Normal | How bright both highlights are. A preview under the setting shows the result. |
 | Rows in a section | 1–200 | 10 | Rows in Waiting for you, Working and the like before **More**. |
 | Rows in Recent | 1–200 | 5 | The same, for Recent only. |
 | Show finished child threads | on, off | on | A child thread that finishes its work becomes unread and moves to Waiting for you, under its parent. |
 | «More» step | 1–200 | 10 | Rows that each **More** click adds. |
-| Collapsed by default | on, off per section | on for Recent and Hidden | A collapsed section opens with a click on its header and folds again after you reload bb. |
+| Sections: Show | on, off per section | on | Takes a section off the list. |
+| Sections: Collapse | on, off per section | on for Recent and Hidden | A collapsed section opens with a click on its header and folds again after you reload bb. |
+| Sections: Order | arrows | as in the table at the top | Moves a section up or down. |
+| Updated provider icons | on, off | on | Coloured provider logos in the bar above a thread and in bb's Provider Usage panel. Off: bb's own logos. |
 
 <img src="docs/screenshots/settings-sections.png" width="420" alt="Lower part of the settings page: Recent, sections collapsed by default, Reset all">
 
@@ -155,15 +162,21 @@ A few setups to start from:
 | You want | Set |
 |---|---|
 | Only what needs you | Collapse Working, Servers and Projects |
-| Your finished threads always in sight | Uncheck Recent and raise its rows to 20 |
+| Your finished threads always in sight | Uncheck **Collapse** for Recent and raise its rows to 20 |
 | Long projects without **More** clicks | Threads in an open project: 50 |
 | Projects that show only live threads | Threads in an open project: 0 |
 
 You can rebind the four shortcuts above in bb.
 
+### Pick the provider icons
+
+The plugin matches an icon to each of your agent providers by name. Under **Provider icons** you see bb's logo next to the new one. **Choose** opens the list to pick another icon, and **Auto** brings the automatic one back. A provider the plugin does not know keeps bb's logo.
+
+The catalog at the bottom of the page shows all 98 icons, API variants included. Its search also takes brand names, such as «Hugging Face» or «Codex».
+
 ### Keep your setup
 
-Pins, order, icons and postponed threads live on your bb server, so your phone and your laptop show the same sidebar. Save them to a file and load it back when you need it. The file does not include the settings from the table above. Use absolute paths, because the bb server runs the command:
+Pins, order, icons, postponed threads, the order and visibility of sections and the provider icons you picked live on your bb server, so your phone and your laptop show the same sidebar. Save them to a file and load it back when you need it. The file does not include the other settings from the table above. Use absolute paths, because the bb server runs the command:
 
 ```bash
 bb inbox-sidebar export /absolute/path/inbox-sidebar.json
@@ -183,10 +196,10 @@ bb plugin install inbox-sidebar
 Straight from GitHub, with updates:
 
 ```bash
-bb plugin install "git:https://github.com/mrnicoder/bb-plugin-inbox-sidebar@semver:^0.5.0"
+bb plugin install "git:https://github.com/mrnicoder/bb-plugin-inbox-sidebar@semver:^0.6.0"
 ```
 
-An install pinned to `^0.3.0` or `^0.4.0` does not move to 0.5 by itself: run the install command again.
+An install pinned to `^0.5.0` or older does not move to 0.6 by itself: run the install command again.
 
 bb switches to the first thread-list plugin you install. If you have several, choose this one:
 
@@ -206,6 +219,7 @@ The plugin has no telemetry. By default it opens no network connection of its ow
 | Agent transcripts in `~/.claude/projects` and the thread's session id from bb, only for threads of ACP providers | To count background tasks that still run. It keeps the number, not the text. |
 | The shell-tasks database in `~/.bb`, read-only, and `~/.bb/host-id` | To count running tasks on this machine |
 | `~/.bb-machines/<host>/host-id`, only with a second laptop set up | To tell the two machines apart |
+| The last turn event of a child thread that stopped working | To mark the thread unread only if it finished its turn. With **Show finished child threads** off, the plugin does not read it. |
 | `lsof` and `ps` | To find servers and to check a process before stopping it |
 
 - **Stop server** sends `SIGTERM` to that thread's server tasks only, after it checks that each one is a shell-tasks process. A process that still runs after 8 seconds gets `SIGKILL`; the shell-tasks supervisor never does, so it can record the result.

@@ -169,7 +169,7 @@ export function SettingsPage() {
       <Field
         key={key}
         label={labels[key].label}
-        hint={`${labels[key].hint} (${t.settingsRange(min, max)}, ${LIMIT_DEFAULTS[key]})`}
+        hint={`${labels[key].hint} (${t.settingsRange(min, max, LIMIT_DEFAULTS[key])})`}
         canReset={limits[key] !== LIMIT_DEFAULTS[key] || drafts[key] !== undefined}
         resetLabel={t.settingsReset}
         onReset={() => void save(key, { [key]: null }, () => clearDraft(key))}

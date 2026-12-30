@@ -7,6 +7,8 @@ import type { ProviderIconChoice } from "../lib/provider-icons.ts";
 import { CatalogIcon } from "./provider-icon.tsx";
 
 const cell = "flex min-w-0 items-center gap-2 text-xs";
+/** On a phone bb raises `text-xs` to 14 px; there the longest id, `githubcopilot-api`, fits half of a 375 px screen only at 13 px and with small gaps. */
+const catalogColumns = "columns-2 gap-x-3 max-md:gap-x-2 max-md:pointer-coarse:[--text-xs:0.8125rem]";
 
 /**
  * Every provider icon with a search field, grouped by brand: the subscription icon and its API variant (`<brand>-api`).
@@ -37,7 +39,7 @@ export function IconCatalog({ picked, onPick, className }: {
       </>
     );
     return onPick === undefined ? (
-      <div key={id} className={cn(cell, "min-h-7")} title={id}>{content}</div>
+      <div key={id} className={cn(cell, "min-h-7 max-md:gap-1")} title={id}>{content}</div>
     ) : (
       <button key={id} type="button" aria-label={id} aria-pressed={picked === id} title={id} className={pickCell} onClick={() => onPick(id)}>
         {content}
@@ -53,7 +55,7 @@ export function IconCatalog({ picked, onPick, className }: {
         value={query}
         onChange={(event) => setQuery(event.target.value)}
       />
-      <div className={cn(onPick === undefined ? "columns-2 gap-x-3" : "flex flex-col gap-1", className)}>
+      <div className={cn(onPick === undefined ? catalogColumns : "flex flex-col gap-1", className)}>
         {onPick === undefined ? null : (
           <button type="button" aria-pressed={picked === undefined} className={cn(pickCell, "shrink-0")} onClick={() => onPick(undefined)}>
             {t.settingsProviderIconsAuto}

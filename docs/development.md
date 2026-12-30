@@ -19,13 +19,14 @@ bb plugin install "$PWD"   # after changes: bb plugin reload inbox-sidebar
 | Path | What |
 |---|---|
 | `app.tsx` | Frontend entry: thread list, header title, overlay, thread actions |
-| `server.ts` | Backend: preferences in `bb.storage.kv`, plugin settings, RPC, daily cleanup of old marks, the CLI |
+| `server.ts` | Backend: preferences in `bb.storage.kv`, plugin settings, RPC, daily cleanup of old marks, finished child threads marked unread, the CLI |
 | `background-server.ts` | Background task counts: ACP transcripts plus shell-tasks |
 | `shell-tasks-server.ts` | Shell-tasks database, `lsof` and `ps`, Stop server |
 | `peer-server.ts` | The second laptop, through its bb CLI |
 | `lib/model.ts` | Pure logic: thread states, sections, tree, ordering |
 | `lib/contract.ts` | RPC contract and validation of stored preferences |
 | `lib/background.ts` | Transcript parsing, merging counts into threads |
+| `lib/provider-icons.ts` | Provider icons (from `@lobehub/icons-static-svg`, MIT), matching by provider name, catalog search, CSS for the Provider Usage panel |
 | `lib/peer.ts`, `lib/hosts.ts` | Second laptop mapping, machine tabs |
 | `lib/nav.ts` | List keys and focus moves |
 | `lib/thread-actions.ts`, `lib/menu-tips.ts` | Items in bb's thread menu and their tooltips |
@@ -41,7 +42,9 @@ The plugin uses experimental bb SDK APIs (`experimental_threadList`, `experiment
 
 ## Servers
 
-A thread whose shell-tasks task listens on a TCP port has a **Stop server** button on its row. It sends `SIGTERM` to the process group of every server task of that thread. It touches only running tasks from the shell-tasks database that belong to this thread and this machine, whose process group listens on a TCP port and whose process is a shell-tasks supervisor. The button then waits up to 8 seconds and tells you whether the processes exited; it never sends `SIGKILL`.
+A thread whose shell-tasks task listens on a TCP port has a **Stop server** button on its row. It sends `SIGTERM` to the process group of every server task of that thread. It touches only running tasks from the shell-tasks database that belong to this thread and this machine, whose process group listens on a TCP port and whose process is a shell-tasks supervisor. The supervisor ignores `SIGTERM`, records the result once the rest of its group is gone, and exits.
+
+The plugin waits up to 8 seconds for the other processes of each group. What still runs then gets `SIGKILL`, one process at a time, for example a Playwright script that closes its browser on `SIGTERM` and keeps running. A process gets it only if it is in the signalled group, belongs to the same user and did not start before the task. The supervisor never gets it. After up to 2 more seconds the button tells you whether the processes exited.
 
 "This machine" is the one that runs the bb server. Tasks of other machines count as plain background tasks. Recognising servers needs `lsof`; without it all tasks count as plain ones, the bb log says so once, and nothing can be stopped from here.
 

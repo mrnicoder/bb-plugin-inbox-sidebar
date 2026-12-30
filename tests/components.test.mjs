@@ -392,6 +392,15 @@ test('the settings page scrolls by itself and shows the whole icon catalog witho
   for (const key of PROVIDER_ICON_KEYS) assert.ok(html.includes(`title="${key}"`), key);
 });
 
+test('the settings page names the default next to the range of every number, in both languages', () => {
+  const hints = (language) => {
+    sdk.settings = { language };
+    return textOf(render(SettingsPage)).match(/\((?:от|from) \d[^)]*\)/g);
+  };
+  assert.deepEqual(hints('ru'), ['(от 0 до 50, по умолчанию 3)', '(от 1 до 200, по умолчанию 10)', '(от 1 до 200, по умолчанию 5)', '(от 1 до 200, по умолчанию 10)']);
+  assert.deepEqual(hints('en'), ['(from 0 to 50, default 3)', '(from 1 to 200, default 10)', '(from 1 to 200, default 5)', '(from 1 to 200, default 10)']);
+});
+
 /** The settings page over stored prefs and settings: what it writes comes back, as in bb. */
 function settingsPage(t, { prefs = {}, settings = {} } = {}) {
   const state = { prefs: { ...DEFAULT_PREFS, ...prefs }, saved: [] };
