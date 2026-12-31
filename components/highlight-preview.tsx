@@ -32,8 +32,8 @@ export function HighlightPreview({ projectLevel, threadLevel }: { projectLevel: 
   return (
     <div className="flex flex-col gap-1">
       <span className="text-xs text-muted-foreground">{t.settingsPreview}</span>
-      {/* `inert`: a picture, not a list to click or tab through. */}
-      <div inert style={levelVars(projectLevel, threadLevel)} className="bbs-root rounded-md border border-input bg-sidebar p-1 text-sidebar-foreground">
+      {/* `inert`: a picture, not a list to click or tab through. Not `.bbs-root`: that class marks the sidebar list, and other plugins restyle it. */}
+      <div inert style={levelVars(projectLevel, threadLevel)} className="bbs-preview rounded-md border border-input bg-sidebar p-1 text-sidebar-foreground">
         <SidebarStyles />
         <ProjectGroup
           section={{ project: { ...PROJECT, name: t.settingsPreviewProject }, pinned: false, count: rows.length, rows, hidden: [], rootIds: rows.map((row) => row.thread.id) }}

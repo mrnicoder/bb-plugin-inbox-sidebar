@@ -495,6 +495,15 @@ test('settings, highlight sliders: a drag moves the number and the sample at onc
   assert.ok(!page.document.querySelector(`input[aria-label="${PROJECT_LEVEL}"]`).attributes.has('disabled'));
 });
 
+test('settings, the sample: it is no `.bbs-root`, so styles meant for the sidebar list skip it, and it keeps the list colours', (t) => {
+  const page = settingsPage(t);
+  assert.ok(page.document.querySelector('[inert].bbs-root') === null, 'the sample carries .bbs-root');
+  assert.ok(page.document.querySelector('[inert].bbs-preview'));
+  const markup = render(SettingsPage);
+  assert.match(markup, /^\.bbs-root, \.bbs-preview \{/m);
+  assert.match(markup, /^\.dark \.bbs-root, \.bbs-root\.dark, \.dark \.bbs-preview \{/m);
+});
+
 test('settings, highlight sliders: − and + save one step each and stop at the ends; each slider has its own Reset', (t) => {
   const page = settingsPage(t, { settings: { highlightProjectLevel: 39, highlightThreadLevel: 3 } });
   page.click(`${PROJECT_LEVEL}: больше`);

@@ -5,14 +5,14 @@ import type { Host } from "../lib/hosts.ts";
 // apply under an ancestor with the `dark` class: bb's own components use the
 // Tailwind `dark:` variant (class strategy), as seen in Agent Inbox.
 const CSS = `
-.bbs-root {
+.bbs-root, .bbs-preview {
   --bbs-needs: #cd252b; --bbs-failed: #d9600a; --bbs-working: #1a73e8;
   --bbs-unread: #1f9d55; --bbs-postponed: #7c4dce;
   --bbs-theme-factor: 1;
   --bbs-project-tint: calc(1% * var(--bbs-project-level) * var(--bbs-theme-factor)); --bbs-project-tint-hover: calc(var(--bbs-project-tint) + 6%);
   --bbs-thread-tint: calc(1% * var(--bbs-thread-level) * var(--bbs-theme-factor)); --bbs-thread-tint-hover: calc(var(--bbs-thread-tint) + 6%);
 }
-.dark .bbs-root, .bbs-root.dark {
+.dark .bbs-root, .bbs-root.dark, .dark .bbs-preview {
   --bbs-needs: #ff6369; --bbs-failed: #ff9142; --bbs-working: #5aa2ff;
   --bbs-unread: #4cc38a; --bbs-postponed: #b794f4;
   --bbs-theme-factor: 1.35;
@@ -65,7 +65,7 @@ const CSS = `
 }
 `;
 
-/** The highlight levels for a `.bbs-root`: both tints are one formula, so equal levels give equal colours. */
+/** The highlight levels for a `.bbs-root` or `.bbs-preview`: both tints are one formula, so equal levels give equal colours. */
 export const levelVars = (project: number, thread: number) => ({ "--bbs-project-level": project, "--bbs-thread-level": thread }) as CSSProperties;
 
 export function SidebarStyles() {
