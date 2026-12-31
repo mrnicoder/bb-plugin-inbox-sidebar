@@ -97,7 +97,7 @@ export function ArchivedRows({ rows, ctx }: { rows: readonly TreeNode[]; ctx: Ro
 export function SidebarList({ activeThreadId, onNavigate, isCompactViewport }: PluginThreadListProps) {
   const { prefs, error: prefsError, update } = usePrefs();
   const t = useT();
-  const { projectVisible, recentVisible, collapsed, highlightCurrentThread, highlightStrength } = useLimits();
+  const { projectVisible, recentVisible, collapsed, highlightCurrentThread, highlightStripe, highlightStrength, threadHighlightStrength } = useLimits();
   const sdk = useThreadsApi();
   usePeerPolling();
   const { peer, loading: peerLoading } = usePeer();
@@ -242,8 +242,8 @@ export function SidebarList({ activeThreadId, onNavigate, isCompactViewport }: P
   const activeColor = highlightCurrentThread && activeProjectId !== undefined ? chips?.get(activeProjectId)?.color : undefined;
   // Stable between renders that change nothing a row shows, so memoised rows skip typing in the filter.
   const ctx: RowContext = useMemo(
-    () => ({ now, activeThreadId, activeColor, drafts: draftIds, targetOf, actions, onNavigate, openOnPeer: openThreadOnPeer, compact: isCompactViewport, hostsById, primaryHostId, hostScope }),
-    [now, activeThreadId, activeColor, draftIds, targetOf, actions, onNavigate, openThreadOnPeer, isCompactViewport, hostsById, primaryHostId, hostScope],
+    () => ({ now, activeThreadId, activeColor, activeStripe: highlightStripe, drafts: draftIds, targetOf, actions, onNavigate, openOnPeer: openThreadOnPeer, compact: isCompactViewport, hostsById, primaryHostId, hostScope }),
+    [now, activeThreadId, activeColor, highlightStripe, draftIds, targetOf, actions, onNavigate, openThreadOnPeer, isCompactViewport, hostsById, primaryHostId, hostScope],
   );
 
   // The machine tabs depend on both answers; coming after the list they would push it down.
@@ -393,7 +393,7 @@ export function SidebarList({ activeThreadId, onNavigate, isCompactViewport }: P
   };
 
   return (
-    <div data-highlight={highlightStrength} className="bbs-root flex min-h-0 flex-1 flex-col text-sidebar-foreground">
+    <div data-highlight={highlightStrength} data-thread-highlight={threadHighlightStrength} className="bbs-root flex min-h-0 flex-1 flex-col text-sidebar-foreground">
       <SidebarStyles />
       {hostCounts === null ? null : (
         <HostTabs hosts={hosts} scope={hostScope} totalAttention={hostCounts.totalAttention} counts={hostCounts.byHost} onPick={pickHost} t={t} />

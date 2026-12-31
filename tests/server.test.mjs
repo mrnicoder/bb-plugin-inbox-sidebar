@@ -320,13 +320,40 @@ test('highlightStrength: soft, normal or strong, normal by default, bilingual, s
   const w = await boot();
   const setting = w.settings.highlightStrength;
   assert.deepEqual([setting.type, setting.default, setting.options], ['select', 'normal', ['soft', 'normal', 'strong']]);
-  assert.match(setting.label, /Highlight strength \/ Сила подсветки/);
+  assert.match(setting.label, /Project highlight strength \/ Яркость подсветки проекта/);
   await w.handlers.settings_set({ highlightStrength: 'strong' });
   assert.deepEqual(w.stored, { highlightStrength: 'strong' });
   await w.handlers.settings_set({ highlightStrength: null });
   assert.deepEqual(w.stored, {});
   assert.ok(settingsPatchSchema.safeParse({ highlightStrength: 'soft' }).success);
   assert.ok(!settingsPatchSchema.safeParse({ highlightStrength: 'max' }).success);
+});
+
+test('threadHighlightStrength: its own select, normal by default whatever the project strength is, settable and resettable', async () => {
+  const w = await boot();
+  const setting = w.settings.threadHighlightStrength;
+  assert.deepEqual([setting.type, setting.default, setting.options], ['select', 'normal', ['soft', 'normal', 'strong']]);
+  assert.match(setting.label, /Thread highlight strength \/ Яркость подсветки треда/);
+  await w.handlers.settings_set({ highlightStrength: 'strong' });
+  await w.handlers.settings_set({ threadHighlightStrength: 'soft' });
+  assert.deepEqual(w.stored, { highlightStrength: 'strong', threadHighlightStrength: 'soft' });
+  await w.handlers.settings_set({ threadHighlightStrength: null });
+  assert.deepEqual(w.stored, { highlightStrength: 'strong' });
+  assert.ok(settingsPatchSchema.safeParse({ threadHighlightStrength: 'soft' }).success);
+  assert.ok(!settingsPatchSchema.safeParse({ threadHighlightStrength: 'max' }).success);
+});
+
+test('highlightStripe: a boolean setting, on by default, bilingual, settable and resettable', async () => {
+  const w = await boot();
+  const setting = w.settings.highlightStripe;
+  assert.deepEqual([setting.type, setting.default], ['boolean', true]);
+  assert.match(setting.label, /Stripe on the open thread \/ Полоса слева у открытого треда/);
+  await w.handlers.settings_set({ highlightStripe: false });
+  assert.deepEqual(w.stored, { highlightStripe: false });
+  await w.handlers.settings_set({ highlightStripe: null });
+  assert.deepEqual(w.stored, {});
+  assert.ok(settingsPatchSchema.safeParse({ highlightStripe: true }).success);
+  assert.ok(!settingsPatchSchema.safeParse({ highlightStripe: 'yes' }).success);
 });
 
 test('section order, hidden sections and provider icons: stored by patches, kept by export and import, cleared by reset', async () => {

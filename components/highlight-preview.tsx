@@ -14,7 +14,7 @@ const actions: RowContext["actions"] = { postpone: noop, unpostpone: noop, close
 /** A project and its open thread, drawn by the sidebar's own components, so the sample follows the highlight settings as the list does. */
 export function HighlightPreview() {
   const t = useT();
-  const { highlightCurrentThread, highlightStrength } = useLimits();
+  const { highlightCurrentThread, highlightStripe, highlightStrength, threadHighlightStrength } = useLimits();
   const now = Date.now();
   const node = (id: string, displayTitle: string): TreeNode => {
     const thread: ThreadLike = {
@@ -26,14 +26,14 @@ export function HighlightPreview() {
   };
   const rows = [node(OPEN_ID, t.settingsPreviewOpen), node("preview-other", t.settingsPreviewOther)];
   const ctx: RowContext = {
-    now, activeThreadId: OPEN_ID, activeColor: highlightCurrentThread ? COLOR : undefined, drafts: new Set(), targetOf: () => undefined, actions,
+    now, activeThreadId: OPEN_ID, activeColor: highlightCurrentThread ? COLOR : undefined, activeStripe: highlightStripe, drafts: new Set(), targetOf: () => undefined, actions,
     onNavigate: noop, openOnPeer: noop, compact: false, hostsById: new Map(), primaryHostId: null, hostScope: null,
   };
   return (
     <div className="flex flex-col gap-1">
       <span className="text-xs text-muted-foreground">{t.settingsPreview}</span>
       {/* `inert`: a picture, not a list to click or tab through. */}
-      <div inert data-highlight={highlightStrength} className="bbs-root rounded-md border border-input bg-sidebar p-1 text-sidebar-foreground">
+      <div inert data-highlight={highlightStrength} data-thread-highlight={threadHighlightStrength} className="bbs-root rounded-md border border-input bg-sidebar p-1 text-sidebar-foreground">
         <SidebarStyles />
         <ProjectGroup
           section={{ project: { ...PROJECT, name: t.settingsPreviewProject }, pinned: false, count: rows.length, rows, hidden: [], rootIds: rows.map((row) => row.thread.id) }}

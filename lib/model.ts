@@ -32,7 +32,7 @@ export const SECTION_TITLE_KEYS = {
   projects: "sectionProjects",
   hidden: "sectionHidden",
 } as const satisfies Record<SectionId, keyof Dict>;
-/** How strong the project and thread highlight is; «normal» is the tint of styles.tsx as is. */
+/** How strong the project highlight or the thread highlight is, each by its own setting; «normal» is the tint of styles.tsx as is. */
 export const HIGHLIGHT_STRENGTHS = ["soft", "normal", "strong"] as const;
 export type HighlightStrength = (typeof HIGHLIGHT_STRENGTHS)[number];
 export const collapsedKey = (id: SectionId): CollapsedKey => `${id}Collapsed`;

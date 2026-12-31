@@ -35,7 +35,7 @@ const unread = { isUnread: true };
 const postponed = { at: NOW, until: null };
 
 const context = (over = {}) => ({
-  now: NOW, activeThreadId: null, drafts: new Set(), targetOf: (id) => ({ id }), actions: {}, onNavigate: noop, openOnPeer: noop,
+  now: NOW, activeThreadId: null, activeStripe: true, drafts: new Set(), targetOf: (id) => ({ id }), actions: {}, onNavigate: noop, openOnPeer: noop,
   hostsById: new Map(), primaryHostId: null, hostScope: null, compact: false, ...over,
 });
 
@@ -467,13 +467,72 @@ test('settings, highlight strength: saved, and the sample next to it is drawn li
   const sample = () => /<div[^>]*data-highlight="(\w+)"[^>]*>.*?Другой тред/s.exec(page.html());
   assert.equal(sample()[1], 'normal');
   assert.ok(sample()[0].includes('bbs-project-current') && sample()[0].includes('bbs-thread-current bbs-thread-stripe'));
-  page.select('Сила подсветки', 'strong');
+  page.select('Яркость подсветки проекта', 'strong');
   assert.deepEqual(page.state.saved, [{ highlightStrength: 'strong' }]);
   sdk.settings = { language: 'ru', highlightStrength: 'strong', highlightCurrentProject: false, highlightCurrentThread: false };
   page.show({});
   assert.equal(sample()[1], 'strong');
   const row = sample()[0].slice(sample()[0].indexOf('</style>'));
   assert.ok(!row.includes('bbs-project-current') && !row.includes('bbs-thread-current'));
+});
+
+test('settings, thread highlight strength: saved apart from the project one, reset by itself, and the sample shows both', (t) => {
+  const page = settingsPage(t);
+  const strengths = () => /<div[^>]*data-highlight="(\w+)" data-thread-highlight="(\w+)"/.exec(page.html()).slice(1);
+  assert.deepEqual(strengths(), ['normal', 'normal']);
+  page.select('Яркость подсветки треда', 'strong');
+  assert.deepEqual(page.state.saved, [{ threadHighlightStrength: 'strong' }]);
+  sdk.settings = { language: 'ru', highlightStrength: 'soft', threadHighlightStrength: 'strong' };
+  page.show({});
+  assert.deepEqual(strengths(), ['soft', 'strong']);
+  const field = page.document.querySelector('select[aria-label="Яркость подсветки треда"]').closest('div');
+  page.press(field.querySelector('button'));
+  assert.deepEqual(page.state.saved[1], { threadHighlightStrength: null });
+  // The project strength alone leaves the thread at its own default.
+  sdk.settings = { language: 'ru', highlightStrength: 'strong' };
+  page.show({});
+  assert.deepEqual(strengths(), ['strong', 'normal']);
+});
+
+test('settings, stripe: a switch after «Подсвечивать открытый тред», disabled without it; the sample loses the stripe and keeps the tint', (t) => {
+  const label = 'Полоса слева у открытого треда';
+  const page = settingsPage(t);
+  const box = () => page.document.querySelector(`input[aria-label="${label}"]`);
+  const names = [...page.html().matchAll(/<(?:input|select)\b[^>]*aria-label="([^"]*)"/g)].map((match) => match[1]);
+  assert.equal(names[names.indexOf('Подсвечивать открытый тред') + 1], label);
+  assert.deepEqual([box().checked, box().attributes.has('disabled')], [true, false]);
+  page.check(label, false);
+  assert.deepEqual(page.state.saved, [{ highlightStripe: false }]);
+  sdk.settings = { language: 'ru', highlightStripe: false };
+  page.show({});
+  assert.equal(box().checked, false);
+  assert.ok(page.document.querySelector('[inert] .bbs-thread-current'));
+  assert.equal(page.document.querySelector('[inert] .bbs-thread-stripe'), null);
+  page.press(box().closest('div').querySelector('button'));
+  assert.deepEqual(page.state.saved[1], { highlightStripe: null });
+  sdk.settings = { language: 'ru', highlightCurrentThread: false };
+  page.show({});
+  assert.deepEqual([box().checked, box().attributes.has('disabled')], [true, true]);
+});
+
+test('settings, «Сбросить всё» clears the stripe and the thread strength, and wakes up for each of them alone', (t) => {
+  const page = settingsPage(t, { settings: { highlightStripe: false, threadHighlightStrength: 'soft' } });
+  page.click('Сбросить всё');
+  assert.deepEqual([page.state.saved[0].highlightStripe, page.state.saved[0].threadHighlightStrength], [null, null]);
+  for (const changed of [{ highlightStripe: false }, { threadHighlightStrength: 'soft' }]) {
+    sdk.settings = { language: 'auto', ...changed };
+    assert.doesNotMatch(/<button[^>]*>Reset all/.exec(render(SettingsPage))[0], / disabled=/);
+  }
+});
+
+test('styles: each strength moves only its own tints', () => {
+  const css = render(SettingsPage);
+  const uses = (name) => [...css.matchAll(new RegExp(`${name}(?:-hover)?: calc\\([^;]*var\\((--[\\w-]+), 1\\)`, 'g'))].map((match) => match[1]);
+  assert.deepEqual(uses('--bbs-tint'), Array(4).fill('--bbs-strength'));
+  assert.deepEqual(uses('--bbs-thread-tint'), Array(4).fill('--bbs-thread-strength'));
+  const sets = (attribute) => [...css.matchAll(new RegExp(`\\[${attribute}=(?:"|&quot;)(\\w+)(?:"|&quot;)\\] \\{ (--[\\w-]+): ([\\d.]+); \\}`, 'g'))].map((match) => match.slice(1));
+  assert.deepEqual(sets('data-highlight'), [['soft', '--bbs-strength', '0.55'], ['strong', '--bbs-strength', '1.8']]);
+  assert.deepEqual(sets('data-thread-highlight'), [['soft', '--bbs-thread-strength', '0.55'], ['strong', '--bbs-thread-strength', '1.8']]);
 });
 
 test('settings, − and +: quick clicks count up from the number on screen and stop at the range', (t) => {
@@ -786,6 +845,9 @@ test('the open thread is tinted with its project colour and has a stripe; other 
   assert.match(open, /--bbs-project:#123456/);
   const other = row({}, { ctx: { activeThreadId: 't2', activeColor: '#123456' } });
   assert.doesNotMatch(other, /bbs-thread-|--bbs-project/);
+  // Without the stripe the tint stays, and nothing else in the row changes.
+  const plain = row({}, { ctx: { activeThreadId: 't1', activeColor: '#123456', activeStripe: false } });
+  assert.equal(plain, open.replace(' bbs-thread-stripe', ''));
   // The highlight setting is off: the grey background of before.
   const off = row({}, { ctx: { activeThreadId: 't1' } });
   assert.match(off, /bg-sidebar-accent\/70/);

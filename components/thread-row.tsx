@@ -36,6 +36,8 @@ export interface RowContext {
   activeThreadId: string | null;
   /** Colour of the open thread's project; absent when the highlight setting is off. */
   activeColor?: string;
+  /** The stripe at the left of the open thread; drawn only together with `activeColor`. */
+  activeStripe: boolean;
   drafts: ReadonlySet<string>;
   /** Stable function, not a map: a target changes only together with its thread object, which renders the row anyway. */
   targetOf: (id: string) => PluginThreadActionTarget | undefined;
@@ -216,7 +218,8 @@ export function ThreadRowLayout({
       data-thread-id={thread.id}
       className={cn(
         "group/row relative flex items-center rounded-md pl-1.5 pr-1",
-        color === undefined ? "hover:bg-sidebar-accent" : "bbs-thread-current bbs-thread-stripe",
+        color === undefined ? "hover:bg-sidebar-accent" : "bbs-thread-current",
+        color !== undefined && ctx.activeStripe && "bbs-thread-stripe",
         open && color === undefined && "bg-sidebar-accent/70",
       )}
       style={color === undefined ? undefined : ({ "--bbs-project": color } as React.CSSProperties)}

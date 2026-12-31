@@ -21,9 +21,11 @@ import { ColoredProviderIcon } from "./provider-icon.tsx";
 
 const LIMIT_KEYS = ["projectVisible", "waitingVisible", "workingVisible", "sectionVisible", "recentVisible", "moreStep"] as const satisfies readonly LimitKey[];
 
-type FlagKey = CollapsedKey | "highlightCurrentProject" | "highlightCurrentThread" | "coloredProviderIcons" | "childThreadsUnread";
+type FlagKey = CollapsedKey | "highlightCurrentProject" | "highlightCurrentThread" | "highlightStripe" | "coloredProviderIcons" | "childThreadsUnread";
 
-type SettingKey = LimitKey | "language" | "highlightStrength" | FlagKey;
+type StrengthKey = "highlightStrength" | "threadHighlightStrength";
+
+type SettingKey = LimitKey | "language" | StrengthKey | FlagKey;
 
 const selectClass = "h-9 shrink-0 rounded-md border border-input bg-transparent px-2 text-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring max-md:pointer-coarse:h-11";
 /** A finger needs 44 px. */
@@ -158,7 +160,7 @@ export function SettingsPage() {
   const sectionsChanged =
     prefs.hiddenSections.length > 0 || SECTION_IDS.some((id, index) => sections[index] !== id || limits.collapsed[id] !== SECTION_COLLAPSED_DEFAULTS[id]);
   const resetSections = () => update((p) => ({ ...p, sectionOrder: [], hiddenSections: [] }));
-  const anyChanged = sectionsChanged || Object.keys(prefs.providerIcons).length > 0 || limits.highlightStrength !== "normal" || LIMIT_KEYS.some((key) => limits[key] !== LIMIT_DEFAULTS[key]) || !limits.highlightCurrentProject || !limits.highlightCurrentThread || !limits.coloredProviderIcons || !limits.childThreadsUnread || language !== "auto";
+  const anyChanged = sectionsChanged || Object.keys(prefs.providerIcons).length > 0 || limits.highlightStrength !== "normal" || limits.threadHighlightStrength !== "normal" || LIMIT_KEYS.some((key) => limits[key] !== LIMIT_DEFAULTS[key]) || !limits.highlightCurrentProject || !limits.highlightCurrentThread || !limits.highlightStripe || !limits.coloredProviderIcons || !limits.childThreadsUnread || language !== "auto";
   const prefsAlert = prefsError === null ? null : (
     <span role="alert" className="text-xs text-destructive">
       {prefsError}
@@ -196,15 +198,16 @@ export function SettingsPage() {
     );
   };
 
-  const flagRow = (key: FlagKey, title: string, checked: boolean, changed: boolean, hint?: string) => (
+  const flagRow = (key: FlagKey, title: string, checked: boolean, changed: boolean, hint?: string, disabled = false) => (
     <div key={key} className="flex flex-col gap-1">
       <div className="flex items-center justify-between gap-2">
-        <label className="flex min-w-0 items-center gap-2 text-sm">
+        <label className={cn("flex min-w-0 items-center gap-2 text-sm", disabled && "opacity-50")}>
           <input
             type="checkbox"
             className="size-4 shrink-0 accent-current"
             aria-label={title}
             checked={checked}
+            disabled={disabled}
             onChange={(event) => void save(key, { [key]: event.target.checked })}
           />
           {title}
@@ -220,6 +223,30 @@ export function SettingsPage() {
         </span>
       )}
     </div>
+  );
+
+  const strengthField = (key: StrengthKey, label: string, hint: string) => (
+    <Field
+      label={label}
+      hint={hint}
+      canReset={limits[key] !== "normal"}
+      resetLabel={t.settingsReset}
+      onReset={() => void save(key, { [key]: null })}
+      error={errors[key] ?? null}
+    >
+      <select
+        aria-label={label}
+        className={selectClass}
+        value={limits[key]}
+        onChange={(event) => void save(key, { [key]: event.target.value as HighlightStrength })}
+      >
+        {HIGHLIGHT_STRENGTHS.map((value) => (
+          <option key={value} value={value}>
+            {t.settingsStrength(value)}
+          </option>
+        ))}
+      </select>
+    </Field>
   );
 
   // bb puts a nav panel into an `overflow-hidden` box of the window's height, so the page scrolls by itself.
@@ -251,27 +278,9 @@ export function SettingsPage() {
             </Field>
             {flagRow("highlightCurrentProject", t.settingsHighlightProject, limits.highlightCurrentProject, !limits.highlightCurrentProject, t.settingsHighlightProjectHint)}
             {flagRow("highlightCurrentThread", t.settingsHighlightThread, limits.highlightCurrentThread, !limits.highlightCurrentThread, t.settingsHighlightThreadHint)}
-            <Field
-              label={t.settingsHighlightStrength}
-              hint={t.settingsHighlightStrengthHint}
-              canReset={limits.highlightStrength !== "normal"}
-              resetLabel={t.settingsReset}
-              onReset={() => void save("highlightStrength", { highlightStrength: null })}
-              error={errors.highlightStrength ?? null}
-            >
-              <select
-                aria-label={t.settingsHighlightStrength}
-                className={selectClass}
-                value={limits.highlightStrength}
-                onChange={(event) => void save("highlightStrength", { highlightStrength: event.target.value as HighlightStrength })}
-              >
-                {HIGHLIGHT_STRENGTHS.map((value) => (
-                  <option key={value} value={value}>
-                    {t.settingsStrength(value)}
-                  </option>
-                ))}
-              </select>
-            </Field>
+            {flagRow("highlightStripe", t.settingsHighlightStripe, limits.highlightStripe, !limits.highlightStripe, t.settingsHighlightStripeHint, !limits.highlightCurrentThread)}
+            {strengthField("highlightStrength", t.settingsHighlightStrength, t.settingsHighlightStrengthHint)}
+            {strengthField("threadHighlightStrength", t.settingsThreadHighlightStrength, t.settingsThreadHighlightStrengthHint)}
             <HighlightPreview />
           </Group>
           <Group title={t.settingsListsGroup}>
@@ -381,7 +390,7 @@ export function SettingsPage() {
           onClick={() => {
             resetSections();
             update((p) => ({ ...p, providerIcons: {} }));
-            void save("language", { language: null, projectVisible: null, highlightCurrentProject: null, highlightCurrentThread: null, highlightStrength: null, coloredProviderIcons: null, childThreadsUnread: null, waitingVisible: null, workingVisible: null, sectionVisible: null, recentVisible: null, moreStep: null, ...collapsedReset }, () => setDrafts({}));
+            void save("language", { language: null, projectVisible: null, highlightCurrentProject: null, highlightCurrentThread: null, highlightStripe: null, highlightStrength: null, threadHighlightStrength: null, coloredProviderIcons: null, childThreadsUnread: null, waitingVisible: null, workingVisible: null, sectionVisible: null, recentVisible: null, moreStep: null, ...collapsedReset }, () => setDrafts({}));
           }}
         >
           {t.settingsResetAll}

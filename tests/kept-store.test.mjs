@@ -584,3 +584,17 @@ test('SidebarList: the open project and the open thread are highlighted by two i
   assert.deepEqual(seen(true, false), [true, false, true]);
   assert.deepEqual(seen(false, false), [false, false, true]);
 });
+
+test('SidebarList: the stripe and the thread strength follow their settings at once', () => {
+  sdk.settings.projectsCollapsed = false;
+  sdk.rpc.prefs_get = answered({ ...DEFAULT_PREFS, expanded: ['p1'] });
+  sdk.projects = [{ id: 'p1', name: 'One' }];
+  sdk.threads = [thread('m1')];
+  const view = screen(SidebarList, props('m1'));
+  const row = () => /class="([^"]*bbs-thread-current[^"]*)"/.exec(view.html())[1].includes('bbs-thread-stripe');
+  const strengths = () => /data-highlight="(\w+)" data-thread-highlight="(\w+)"/.exec(view.html()).slice(1);
+  assert.deepEqual([row(), strengths()], [true, ['normal', 'normal']]);
+  Object.assign(sdk.settings, { highlightStripe: false, threadHighlightStrength: 'strong' });
+  view.show(props('m1'));
+  assert.deepEqual([row(), strengths()], [false, ['normal', 'strong']]);
+});

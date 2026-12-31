@@ -87,10 +87,26 @@ export default async function plugin(bb: BbPluginApi) {
       description: `${DICTS.en.settingsHighlightThreadHint} / ${DICTS.ru.settingsHighlightThreadHint}`,
       default: true,
     },
+    highlightStripe: {
+      type: "boolean",
+      label: `${DICTS.en.settingsHighlightStripe} / ${DICTS.ru.settingsHighlightStripe}`,
+      description: `${DICTS.en.settingsHighlightStripeHint} / ${DICTS.ru.settingsHighlightStripeHint}`,
+      default: true,
+    },
     highlightStrength: {
       type: "select",
       label: `${DICTS.en.settingsHighlightStrength} / ${DICTS.ru.settingsHighlightStrength}`,
       description: `${DICTS.en.settingsHighlightStrengthHint} / ${DICTS.ru.settingsHighlightStrengthHint}`,
+      options: [...HIGHLIGHT_STRENGTHS],
+      experimental_optionLabels: Object.fromEntries(
+        HIGHLIGHT_STRENGTHS.map((value) => [value, `${DICTS.en.settingsStrength(value)} / ${DICTS.ru.settingsStrength(value)}`]),
+      ),
+      default: "normal",
+    },
+    threadHighlightStrength: {
+      type: "select",
+      label: `${DICTS.en.settingsThreadHighlightStrength} / ${DICTS.ru.settingsThreadHighlightStrength}`,
+      description: `${DICTS.en.settingsThreadHighlightStrengthHint} / ${DICTS.ru.settingsThreadHighlightStrengthHint}`,
       options: [...HIGHLIGHT_STRENGTHS],
       experimental_optionLabels: Object.fromEntries(
         HIGHLIGHT_STRENGTHS.map((value) => [value, `${DICTS.en.settingsStrength(value)} / ${DICTS.ru.settingsStrength(value)}`]),
