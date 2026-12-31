@@ -2,7 +2,7 @@ import { useLimits } from "../hooks/useLimits.ts";
 import { useT } from "../hooks/useT.ts";
 import type { ThreadLike, TreeNode } from "../lib/model.ts";
 import { ProjectGroup } from "./project-group.tsx";
-import { SidebarStyles } from "./styles.tsx";
+import { SidebarStyles, levelVars } from "./styles.tsx";
 import type { RowContext } from "./thread-row.tsx";
 
 const PROJECT = { id: "preview", name: "" };
@@ -11,10 +11,10 @@ const OPEN_ID = "preview-open";
 const noop = () => {};
 const actions: RowContext["actions"] = { postpone: noop, unpostpone: noop, close: noop, archive: noop, unarchive: noop, styleProject: noop, stopServer: noop };
 
-/** A project and its open thread, drawn by the sidebar's own components, so the sample follows the highlight settings as the list does. */
-export function HighlightPreview() {
+/** A project and its open thread, drawn by the sidebar's own components, so the sample follows the highlight settings as the list does. The levels are those on the sliders, saved or not. */
+export function HighlightPreview({ projectLevel, threadLevel }: { projectLevel: number; threadLevel: number }) {
   const t = useT();
-  const { highlightCurrentThread, highlightStripe, highlightStrength, threadHighlightStrength } = useLimits();
+  const { highlightCurrentThread, highlightStripe } = useLimits();
   const now = Date.now();
   const node = (id: string, displayTitle: string): TreeNode => {
     const thread: ThreadLike = {
@@ -33,7 +33,7 @@ export function HighlightPreview() {
     <div className="flex flex-col gap-1">
       <span className="text-xs text-muted-foreground">{t.settingsPreview}</span>
       {/* `inert`: a picture, not a list to click or tab through. */}
-      <div inert data-highlight={highlightStrength} data-thread-highlight={threadHighlightStrength} className="bbs-root rounded-md border border-input bg-sidebar p-1 text-sidebar-foreground">
+      <div inert style={levelVars(projectLevel, threadLevel)} className="bbs-root rounded-md border border-input bg-sidebar p-1 text-sidebar-foreground">
         <SidebarStyles />
         <ProjectGroup
           section={{ project: { ...PROJECT, name: t.settingsPreviewProject }, pinned: false, count: rows.length, rows, hidden: [], rootIds: rows.map((row) => row.thread.id) }}

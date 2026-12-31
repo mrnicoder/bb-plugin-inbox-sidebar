@@ -2,7 +2,7 @@
 import { defineRpcContract } from "@get-bb/plugin-sdk";
 import { z } from "zod";
 import { LANGUAGE_SETTINGS } from "./i18n.ts";
-import { DEFAULT_PREFS, HIGHLIGHT_STRENGTHS, LIMIT_RANGES, SECTION_IDS, collapsedKey } from "./model.ts";
+import { DEFAULT_PREFS, LIMIT_RANGES, SECTION_IDS, collapsedKey } from "./model.ts";
 import type { CollapsedKey, LimitKey } from "./model.ts";
 import type { SidebarPrefs } from "./model.ts";
 
@@ -49,8 +49,8 @@ export const settingsPatchSchema = z.object({
   highlightCurrentProject: z.boolean().nullable().optional(),
   highlightCurrentThread: z.boolean().nullable().optional(),
   highlightStripe: z.boolean().nullable().optional(),
-  highlightStrength: z.enum(HIGHLIGHT_STRENGTHS).nullable().optional(),
-  threadHighlightStrength: z.enum(HIGHLIGHT_STRENGTHS).nullable().optional(),
+  highlightProjectLevel: limitSchema("highlightProjectLevel").nullable().optional(),
+  highlightThreadLevel: limitSchema("highlightThreadLevel").nullable().optional(),
   coloredProviderIcons: z.boolean().nullable().optional(),
   childThreadsUnread: z.boolean().nullable().optional(),
   waitingVisible: limitSchema("waitingVisible").nullable().optional(),

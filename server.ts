@@ -10,7 +10,7 @@ import { trackBackground } from "./background-server.ts";
 import { trackPeer } from "./peer-server.ts";
 import { limitSchema, openTargetSchema, parsePrefs, prefsOpSchema, prefsSchema, rpcContract } from "./lib/contract.ts";
 import { DICTS, LANGUAGE_SETTINGS, resolveLanguage } from "./lib/i18n.ts";
-import { DEFAULT_PREFS, HIGHLIGHT_STRENGTHS, LIMIT_DEFAULTS, SECTION_COLLAPSED_DEFAULTS, SECTION_IDS, SECTION_TITLE_KEYS, applyOps, collapsedKey, cleanupOps } from "./lib/model.ts";
+import { DEFAULT_PREFS, LIMIT_DEFAULTS, SECTION_COLLAPSED_DEFAULTS, SECTION_IDS, SECTION_TITLE_KEYS, applyOps, collapsedKey, cleanupOps } from "./lib/model.ts";
 import type { PrefsOp, SidebarPrefs, ThreadMarkInfo } from "./lib/model.ts";
 
 const KEY = "prefs";
@@ -93,25 +93,19 @@ export default async function plugin(bb: BbPluginApi) {
       description: `${DICTS.en.settingsHighlightStripeHint} / ${DICTS.ru.settingsHighlightStripeHint}`,
       default: true,
     },
-    highlightStrength: {
-      type: "select",
-      label: `${DICTS.en.settingsHighlightStrength} / ${DICTS.ru.settingsHighlightStrength}`,
-      description: `${DICTS.en.settingsHighlightStrengthHint} / ${DICTS.ru.settingsHighlightStrengthHint}`,
-      options: [...HIGHLIGHT_STRENGTHS],
-      experimental_optionLabels: Object.fromEntries(
-        HIGHLIGHT_STRENGTHS.map((value) => [value, `${DICTS.en.settingsStrength(value)} / ${DICTS.ru.settingsStrength(value)}`]),
-      ),
-      default: "normal",
+    highlightProjectLevel: {
+      type: "number",
+      label: `${DICTS.en.settingsProjectLevel} / ${DICTS.ru.settingsProjectLevel}`,
+      description: `${DICTS.en.settingsProjectLevelHint} 2–40. / ${DICTS.ru.settingsProjectLevelHint} 2–40.`,
+      experimental_schema: limitSchema("highlightProjectLevel"),
+      default: LIMIT_DEFAULTS.highlightProjectLevel,
     },
-    threadHighlightStrength: {
-      type: "select",
-      label: `${DICTS.en.settingsThreadHighlightStrength} / ${DICTS.ru.settingsThreadHighlightStrength}`,
-      description: `${DICTS.en.settingsThreadHighlightStrengthHint} / ${DICTS.ru.settingsThreadHighlightStrengthHint}`,
-      options: [...HIGHLIGHT_STRENGTHS],
-      experimental_optionLabels: Object.fromEntries(
-        HIGHLIGHT_STRENGTHS.map((value) => [value, `${DICTS.en.settingsStrength(value)} / ${DICTS.ru.settingsStrength(value)}`]),
-      ),
-      default: "normal",
+    highlightThreadLevel: {
+      type: "number",
+      label: `${DICTS.en.settingsThreadLevel} / ${DICTS.ru.settingsThreadLevel}`,
+      description: `${DICTS.en.settingsThreadLevelHint} 2–40. / ${DICTS.ru.settingsThreadLevelHint} 2–40.`,
+      experimental_schema: limitSchema("highlightThreadLevel"),
+      default: LIMIT_DEFAULTS.highlightThreadLevel,
     },
     coloredProviderIcons: {
       type: "boolean",

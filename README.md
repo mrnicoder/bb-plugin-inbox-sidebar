@@ -122,7 +122,7 @@ Open the dialog from the bar above a thread, from the palette button on a projec
 
 <img src="docs/screenshots/project-row.png" width="420" alt="Projects in the sidebar: pinned ones on top, the current project highlighted with its open thread under it, buttons on the hovered row, the Hidden section below">
 
-The project of the open thread is highlighted in its own colour, and the open thread gets a lighter tint with a stripe on the left. You can turn off the stripe and set the strength of each highlight in the settings. While that project is collapsed, the open thread still shows under it as a single row.
+The project of the open thread is highlighted in its own colour, and the open thread gets a lighter tint with a stripe on the left. You can turn off the stripe and set how strong each highlight is with a slider in the settings; the same percentage gives the same brightness. While that project is collapsed, the open thread still shows under it as a single row.
 
 Hover a project row to see its buttons. On a phone they show while the project is open:
 
@@ -146,8 +146,8 @@ Open the plugin's icon in bb's left rail. Changes apply at once. A **Reset** but
 | Highlight the current project | on, off | on | The project of the open thread gets a background in its icon colour. If that project is collapsed, the open thread shows under it. |
 | Highlight the open thread | on, off | on | The row of the open thread gets a tint in its project colour. Off: a grey background. |
 | Stripe on the open thread | on, off | on | A stripe in the project colour at the left edge of the row. Shows only while **Highlight the open thread** is on. |
-| Project highlight strength | Soft, Normal, Strong | Normal | How bright the background of the current project is. |
-| Thread highlight strength | Soft, Normal, Strong | Normal | How bright the background of the open thread is. A preview under the setting shows the project and the thread together. |
+| Project highlight strength | 2–40% | 16% | How bright the background of the current project is. |
+| Thread highlight strength | 2–40% | 9% | How bright the background of the open thread is. The same percentage as for the project gives the same brightness. A preview under the sliders shows the project and the thread together. |
 | Rows in Waiting for you | 1–200 | 10 | Rows in Waiting for you before **More**. The open thread always shows, even past the limit. |
 | Rows in Working | 1–200 | 10 | The same, for Working. |
 | Rows in other sections | 1–200 | 10 | Rows in Drafts and in Servers before **More**. |

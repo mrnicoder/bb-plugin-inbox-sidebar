@@ -271,16 +271,16 @@ test('SidebarList: the open thread stays after it is read, «Закрыть» wo
   assert.equal(ops.canClose('k1'), false);
 });
 
-test('SidebarList: the sections stand in the order from the settings, hidden ones are gone, the highlight strength is on the list', () => {
+test('SidebarList: the sections stand in the order from the settings, hidden ones are gone, the highlight level is on the list', () => {
   const threads = [thread('o1', { isUnread: true }), thread('o2', { status: 'active' })];
   const titles = (html) => buttonNames(html).filter((name) => /^[▸▾]/.test(name)).map((name) => name.slice(2).split(' · ')[0]);
   assert.deepEqual(titles(list(threads, null)), ['Ждут тебя', 'Работают', 'Недавние', 'Проекты']);
-  assert.match(list(threads, null), /data-highlight="normal"/);
-  sdk.settings.highlightStrength = 'soft';
+  assert.match(list(threads, null), /--bbs-project-level:16;/);
+  sdk.settings.highlightProjectLevel = 12;
   sdk.rpc.prefs_get = answered({ ...DEFAULT_PREFS, sectionOrder: ['projects', 'working'], hiddenSections: ['recent'] });
   const html = list(threads, null);
   assert.deepEqual(titles(html), ['Проекты', 'Работают', 'Ждут тебя']);
-  assert.match(html, /data-highlight="soft"/);
+  assert.match(html, /--bbs-project-level:12;/);
   // Threads exist, but only in hidden sections: the list must not say there are none.
   sdk.rpc.prefs_get = answered({ ...DEFAULT_PREFS, hiddenSections: ['waiting', 'recent', 'projects'] });
   const empty = list([threads[0]], null);
@@ -585,16 +585,16 @@ test('SidebarList: the open project and the open thread are highlighted by two i
   assert.deepEqual(seen(false, false), [false, false, true]);
 });
 
-test('SidebarList: the stripe and the thread strength follow their settings at once', () => {
+test('SidebarList: the stripe and the thread level follow their settings at once', () => {
   sdk.settings.projectsCollapsed = false;
   sdk.rpc.prefs_get = answered({ ...DEFAULT_PREFS, expanded: ['p1'] });
   sdk.projects = [{ id: 'p1', name: 'One' }];
   sdk.threads = [thread('m1')];
   const view = screen(SidebarList, props('m1'));
   const row = () => /class="([^"]*bbs-thread-current[^"]*)"/.exec(view.html())[1].includes('bbs-thread-stripe');
-  const strengths = () => /data-highlight="(\w+)" data-thread-highlight="(\w+)"/.exec(view.html()).slice(1);
-  assert.deepEqual([row(), strengths()], [true, ['normal', 'normal']]);
-  Object.assign(sdk.settings, { highlightStripe: false, threadHighlightStrength: 'strong' });
+  const levels = () => /--bbs-project-level:(\d+);--bbs-thread-level:(\d+)/.exec(view.html()).slice(1);
+  assert.deepEqual([row(), levels()], [true, ['16', '9']]);
+  Object.assign(sdk.settings, { highlightStripe: false, highlightThreadLevel: 16 });
   view.show(props('m1'));
-  assert.deepEqual([row(), strengths()], [false, ['normal', 'strong']]);
+  assert.deepEqual([row(), levels()], [false, ['16', '16']]);
 });

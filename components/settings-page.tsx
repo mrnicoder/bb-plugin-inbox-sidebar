@@ -1,6 +1,7 @@
-import { Fragment, useEffect, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { ChevronDown, ChevronUp, Minus, Plus } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
+import type { CSSProperties } from "react";
 import { experimental_ProviderIcon as ProviderIcon, experimental_useProviders, experimental_useRpcMutation, useSettings } from "@get-bb/plugin-sdk/app";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
@@ -10,22 +11,21 @@ import { useT } from "../hooks/useT.ts";
 import { limitSchema, rpcContract } from "../lib/contract.ts";
 import { LANGUAGE_SETTINGS } from "../lib/i18n.ts";
 import {
-  DEFAULT_PREFS, HIGHLIGHT_STRENGTHS, LIMIT_DEFAULTS, LIMIT_RANGES, SECTION_COLLAPSED_DEFAULTS, SECTION_IDS, SECTION_TITLE_KEYS,
+  DEFAULT_PREFS, LIMIT_DEFAULTS, LIMIT_RANGES, SECTION_COLLAPSED_DEFAULTS, SECTION_IDS, SECTION_TITLE_KEYS,
   collapsedKey, moveSection, orderedSections, setProviderIcon, toggleSection,
 } from "../lib/model.ts";
-import type { CollapsedKey, HighlightStrength, LimitKey } from "../lib/model.ts";
+import type { CollapsedKey, LimitKey } from "../lib/model.ts";
 import { PROVIDER_ICON_VARIANTS } from "../lib/provider-icons.ts";
 import { HighlightPreview } from "./highlight-preview.tsx";
 import { IconCatalog } from "./icon-catalog.tsx";
 import { ColoredProviderIcon } from "./provider-icon.tsx";
 
 const LIMIT_KEYS = ["projectVisible", "waitingVisible", "workingVisible", "sectionVisible", "recentVisible", "moreStep"] as const satisfies readonly LimitKey[];
+const LEVEL_KEYS = ["highlightProjectLevel", "highlightThreadLevel"] as const satisfies readonly LimitKey[];
 
 type FlagKey = CollapsedKey | "highlightCurrentProject" | "highlightCurrentThread" | "highlightStripe" | "coloredProviderIcons" | "childThreadsUnread";
 
-type StrengthKey = "highlightStrength" | "threadHighlightStrength";
-
-type SettingKey = LimitKey | "language" | StrengthKey | FlagKey;
+type SettingKey = LimitKey | "language" | FlagKey;
 
 const selectClass = "h-9 shrink-0 rounded-md border border-input bg-transparent px-2 text-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring max-md:pointer-coarse:h-11";
 /** A finger needs 44 px. */
@@ -42,11 +42,12 @@ function Group({ title, className, children }: { title: string; className?: stri
   );
 }
 
-/** One setting on one line: the label, «Reset» when there is something to reset, a short control. The hint goes under it. */
-function Field({ label, hint, children, onReset, canReset, resetLabel, error }: {
+/** One setting on one line: the label, «Reset» when there is something to reset, a short control. A wide control goes under that line, the hint last. */
+function Field({ label, hint, children, wide, onReset, canReset, resetLabel, error }: {
   label: string;
   hint: string;
-  children: React.ReactNode;
+  children?: React.ReactNode;
+  wide?: React.ReactNode;
   onReset: () => void;
   canReset: boolean;
   resetLabel: string;
@@ -61,6 +62,7 @@ function Field({ label, hint, children, onReset, canReset, resetLabel, error }: 
         </button>
         {children}
       </div>
+      {wide}
       <span className={hintText}>{hint}</span>
       {error === null ? null : (
         <span role="alert" className="text-xs text-destructive">
@@ -82,6 +84,40 @@ function StepButton({ label, icon: Icon, disabled, onClick }: { label: string; i
     >
       <Icon className="size-4" aria-hidden="true" />
     </button>
+  );
+}
+
+/** `onSlide` runs on every move, `onRelease` once at the end of a drag and on every arrow key. */
+function Slider({ label, value, min, max, onSlide, onRelease }: {
+  label: string;
+  value: number;
+  min: number;
+  max: number;
+  onSlide: (value: number) => void;
+  onRelease: (value: number) => void;
+}) {
+  const ref = useRef<HTMLInputElement>(null);
+  // React's `onChange` is the browser's `input` event; the native `change` is the one that waits for the release.
+  useEffect(() => {
+    const input = ref.current!;
+    const release = () => onRelease(Number(input.value));
+    input.addEventListener("change", release);
+    return () => input.removeEventListener("change", release);
+  });
+  return (
+    <input
+      ref={ref}
+      type="range"
+      min={min}
+      max={max}
+      step={1}
+      aria-label={label}
+      aria-valuetext={`${value}%`}
+      value={value}
+      onChange={(event) => onSlide(Number(event.target.value))}
+      className="bbs-range h-9 min-w-0 flex-1 max-md:pointer-coarse:h-11"
+      style={{ "--bbs-fill": (value - min) / (max - min) } as CSSProperties}
+    />
   );
 }
 
@@ -140,11 +176,12 @@ export function SettingsPage() {
     const parsed = parseDraft(key, drafts[key] ?? "");
     return parsed.success ? parsed.data : limits[key];
   };
-  const step = (key: LimitKey, by: -1 | 1) => {
-    const next = shownNumber(key) + by;
-    setDrafts((d) => ({ ...d, [key]: String(next) }));
-    void save(key, { [key]: next });
+  const draftNumber = (key: LimitKey, value: number) => setDrafts((d) => ({ ...d, [key]: String(value) }));
+  const saveNumber = (key: LimitKey, value: number) => {
+    draftNumber(key, value);
+    void save(key, { [key]: value });
   };
+  const step = (key: LimitKey, by: -1 | 1) => saveNumber(key, shownNumber(key) + by);
 
   const labels: Record<LimitKey, { label: string; hint: string }> = {
     projectVisible: { label: t.settingsProjectVisible, hint: t.settingsProjectVisibleHint },
@@ -153,6 +190,8 @@ export function SettingsPage() {
     sectionVisible: { label: t.settingsSectionVisible, hint: t.settingsSectionVisibleHint },
     recentVisible: { label: t.settingsRecentVisible, hint: t.settingsRecentVisibleHint },
     moreStep: { label: t.settingsMoreStep, hint: t.settingsMoreStepHint },
+    highlightProjectLevel: { label: t.settingsProjectLevel, hint: t.settingsProjectLevelHint },
+    highlightThreadLevel: { label: t.settingsThreadLevel, hint: t.settingsThreadLevelHint },
   };
   const language = typeof values?.language === "string" ? values.language : "auto";
   const sections = orderedSections(prefs);
@@ -160,7 +199,7 @@ export function SettingsPage() {
   const sectionsChanged =
     prefs.hiddenSections.length > 0 || SECTION_IDS.some((id, index) => sections[index] !== id || limits.collapsed[id] !== SECTION_COLLAPSED_DEFAULTS[id]);
   const resetSections = () => update((p) => ({ ...p, sectionOrder: [], hiddenSections: [] }));
-  const anyChanged = sectionsChanged || Object.keys(prefs.providerIcons).length > 0 || limits.highlightStrength !== "normal" || limits.threadHighlightStrength !== "normal" || LIMIT_KEYS.some((key) => limits[key] !== LIMIT_DEFAULTS[key]) || !limits.highlightCurrentProject || !limits.highlightCurrentThread || !limits.highlightStripe || !limits.coloredProviderIcons || !limits.childThreadsUnread || language !== "auto";
+  const anyChanged = sectionsChanged || Object.keys(prefs.providerIcons).length > 0 || [...LIMIT_KEYS, ...LEVEL_KEYS].some((key) => limits[key] !== LIMIT_DEFAULTS[key]) || !limits.highlightCurrentProject || !limits.highlightCurrentThread || !limits.highlightStripe || !limits.coloredProviderIcons || !limits.childThreadsUnread || language !== "auto";
   const prefsAlert = prefsError === null ? null : (
     <span role="alert" className="text-xs text-destructive">
       {prefsError}
@@ -225,29 +264,29 @@ export function SettingsPage() {
     </div>
   );
 
-  const strengthField = (key: StrengthKey, label: string, hint: string) => (
-    <Field
-      label={label}
-      hint={hint}
-      canReset={limits[key] !== "normal"}
-      resetLabel={t.settingsReset}
-      onReset={() => void save(key, { [key]: null })}
-      error={errors[key] ?? null}
-    >
-      <select
-        aria-label={label}
-        className={selectClass}
-        value={limits[key]}
-        onChange={(event) => void save(key, { [key]: event.target.value as HighlightStrength })}
-      >
-        {HIGHLIGHT_STRENGTHS.map((value) => (
-          <option key={value} value={value}>
-            {t.settingsStrength(value)}
-          </option>
-        ))}
-      </select>
-    </Field>
-  );
+  const levelField = (key: (typeof LEVEL_KEYS)[number]) => {
+    const { min, max } = LIMIT_RANGES[key];
+    const { label, hint } = labels[key];
+    const value = shownNumber(key);
+    return (
+      <Field
+        key={key}
+        label={`${label}: ${value}%`}
+        hint={`${hint} (${t.settingsRange(min, max, LIMIT_DEFAULTS[key])})`}
+        canReset={value !== LIMIT_DEFAULTS[key]}
+        resetLabel={t.settingsReset}
+        onReset={() => void save(key, { [key]: null }, () => clearDraft(key))}
+        error={errors[key] ?? null}
+        wide={
+          <div className="flex items-center gap-3">
+            <StepButton label={t.settingsDecrease(label)} icon={Minus} disabled={value <= min} onClick={() => step(key, -1)} />
+            <Slider label={label} value={value} min={min} max={max} onSlide={(next) => draftNumber(key, next)} onRelease={(next) => saveNumber(key, next)} />
+            <StepButton label={t.settingsIncrease(label)} icon={Plus} disabled={value >= max} onClick={() => step(key, 1)} />
+          </div>
+        }
+      />
+    );
+  };
 
   // bb puts a nav panel into an `overflow-hidden` box of the window's height, so the page scrolls by itself.
   return (
@@ -279,9 +318,8 @@ export function SettingsPage() {
             {flagRow("highlightCurrentProject", t.settingsHighlightProject, limits.highlightCurrentProject, !limits.highlightCurrentProject, t.settingsHighlightProjectHint)}
             {flagRow("highlightCurrentThread", t.settingsHighlightThread, limits.highlightCurrentThread, !limits.highlightCurrentThread, t.settingsHighlightThreadHint)}
             {flagRow("highlightStripe", t.settingsHighlightStripe, limits.highlightStripe, !limits.highlightStripe, t.settingsHighlightStripeHint, !limits.highlightCurrentThread)}
-            {strengthField("highlightStrength", t.settingsHighlightStrength, t.settingsHighlightStrengthHint)}
-            {strengthField("threadHighlightStrength", t.settingsThreadHighlightStrength, t.settingsThreadHighlightStrengthHint)}
-            <HighlightPreview />
+            {LEVEL_KEYS.map(levelField)}
+            <HighlightPreview projectLevel={shownNumber("highlightProjectLevel")} threadLevel={shownNumber("highlightThreadLevel")} />
           </Group>
           <Group title={t.settingsListsGroup}>
             {LIMIT_KEYS.map(limitField)}
@@ -390,7 +428,7 @@ export function SettingsPage() {
           onClick={() => {
             resetSections();
             update((p) => ({ ...p, providerIcons: {} }));
-            void save("language", { language: null, projectVisible: null, highlightCurrentProject: null, highlightCurrentThread: null, highlightStripe: null, highlightStrength: null, threadHighlightStrength: null, coloredProviderIcons: null, childThreadsUnread: null, waitingVisible: null, workingVisible: null, sectionVisible: null, recentVisible: null, moreStep: null, ...collapsedReset }, () => setDrafts({}));
+            void save("language", { language: null, projectVisible: null, highlightCurrentProject: null, highlightCurrentThread: null, highlightStripe: null, highlightProjectLevel: null, highlightThreadLevel: null, coloredProviderIcons: null, childThreadsUnread: null, waitingVisible: null, workingVisible: null, sectionVisible: null, recentVisible: null, moreStep: null, ...collapsedReset }, () => setDrafts({}));
           }}
         >
           {t.settingsResetAll}

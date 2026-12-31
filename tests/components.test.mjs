@@ -397,8 +397,8 @@ test('the settings page names the default next to the range of every number, in 
     sdk.settings = { language };
     return textOf(render(SettingsPage)).match(/\((?:от|from) \d[^)]*\)/g);
   };
-  assert.deepEqual(hints('ru'), ['(от 0 до 50, по умолчанию 3)', '(от 1 до 200, по умолчанию 10)', '(от 1 до 200, по умолчанию 10)', '(от 1 до 200, по умолчанию 10)', '(от 1 до 200, по умолчанию 5)', '(от 1 до 200, по умолчанию 10)']);
-  assert.deepEqual(hints('en'), ['(from 0 to 50, default 3)', '(from 1 to 200, default 10)', '(from 1 to 200, default 10)', '(from 1 to 200, default 10)', '(from 1 to 200, default 5)', '(from 1 to 200, default 10)']);
+  assert.deepEqual(hints('ru'), ['(от 2 до 40, по умолчанию 16)', '(от 2 до 40, по умолчанию 9)', '(от 0 до 50, по умолчанию 3)', '(от 1 до 200, по умолчанию 10)', '(от 1 до 200, по умолчанию 10)', '(от 1 до 200, по умолчанию 10)', '(от 1 до 200, по умолчанию 5)', '(от 1 до 200, по умолчанию 10)']);
+  assert.deepEqual(hints('en'), ['(from 2 to 40, default 16)', '(from 2 to 40, default 9)', '(from 0 to 50, default 3)', '(from 1 to 200, default 10)', '(from 1 to 200, default 10)', '(from 1 to 200, default 10)', '(from 1 to 200, default 5)', '(from 1 to 200, default 10)']);
 });
 
 /** The settings page over stored prefs and settings: what it writes comes back, as in bb. */
@@ -462,36 +462,56 @@ test('settings, finished child threads: a switch with a hint, saved, reset by it
   assert.doesNotMatch(resetAll(), / disabled=/);
 });
 
-test('settings, highlight strength: saved, and the sample next to it is drawn like the list, following both switches', (t) => {
+const PROJECT_LEVEL = 'Яркость подсветки проекта';
+const THREAD_LEVEL = 'Яркость подсветки треда';
+/** The project and the thread level a `.bbs-root` is drawn with. */
+const levelsIn = (html) => /--bbs-project-level:(\d+);--bbs-thread-level:(\d+)/.exec(html).slice(1).map(Number);
+
+test('settings, highlight sliders: a drag moves the number and the sample at once and saves once, on release', (t) => {
   const page = settingsPage(t);
-  const sample = () => /<div[^>]*data-highlight="(\w+)"[^>]*>.*?Другой тред/s.exec(page.html());
-  assert.equal(sample()[1], 'normal');
-  assert.ok(sample()[0].includes('bbs-project-current') && sample()[0].includes('bbs-thread-current bbs-thread-stripe'));
-  page.select('Яркость подсветки проекта', 'strong');
-  assert.deepEqual(page.state.saved, [{ highlightStrength: 'strong' }]);
-  sdk.settings = { language: 'ru', highlightStrength: 'strong', highlightCurrentProject: false, highlightCurrentThread: false };
+  const text = () => textOf(page.html());
+  assert.ok(text().includes(`${PROJECT_LEVEL}: 16%`) && text().includes(`${THREAD_LEVEL}: 9%`));
+  assert.deepEqual(levelsIn(page.html()), [16, 9]);
+  // Static markup shows `type` and `value`, which React's client renderer sets as properties.
+  const markup = render(SettingsPage);
+  for (const [name, value] of [[PROJECT_LEVEL, 16], [THREAD_LEVEL, 9]]) {
+    const tag = new RegExp(`<input[^>]*aria-label="${name}"[^>]*>`).exec(markup)[0];
+    for (const attribute of ['type="range"', 'min="2"', 'max="40"', 'step="1"', `value="${value}"`, `aria-valuetext="${value}%"`]) assert.ok(tag.includes(attribute), `${name}: ${attribute}`);
+  }
+  page.slide(THREAD_LEVEL, 11, 14, 16);
+  assert.ok(text().includes(`${THREAD_LEVEL}: 16%`));
+  assert.deepEqual(levelsIn(page.html()), [16, 16]);
+  assert.deepEqual(page.state.saved, []);
+  page.release(THREAD_LEVEL);
+  assert.deepEqual(page.state.saved, [{ highlightThreadLevel: 16 }]);
+  sdk.settings = { language: 'ru', highlightThreadLevel: 16 };
   page.show({});
-  assert.equal(sample()[1], 'strong');
-  const row = sample()[0].slice(sample()[0].indexOf('</style>'));
-  assert.ok(!row.includes('bbs-project-current') && !row.includes('bbs-thread-current'));
+  assert.deepEqual(levelsIn(page.html()), [16, 16]);
+  // The sliders stay live while both highlights are off.
+  sdk.settings = { language: 'ru', highlightCurrentProject: false, highlightCurrentThread: false };
+  page.show({});
+  assert.equal(page.document.querySelector('[inert] .bbs-project-current'), null);
+  assert.equal(page.document.querySelector('[inert] .bbs-thread-current'), null);
+  assert.ok(!page.document.querySelector(`input[aria-label="${PROJECT_LEVEL}"]`).attributes.has('disabled'));
 });
 
-test('settings, thread highlight strength: saved apart from the project one, reset by itself, and the sample shows both', (t) => {
-  const page = settingsPage(t);
-  const strengths = () => /<div[^>]*data-highlight="(\w+)" data-thread-highlight="(\w+)"/.exec(page.html()).slice(1);
-  assert.deepEqual(strengths(), ['normal', 'normal']);
-  page.select('Яркость подсветки треда', 'strong');
-  assert.deepEqual(page.state.saved, [{ threadHighlightStrength: 'strong' }]);
-  sdk.settings = { language: 'ru', highlightStrength: 'soft', threadHighlightStrength: 'strong' };
+test('settings, highlight sliders: − and + save one step each and stop at the ends; each slider has its own Reset', (t) => {
+  const page = settingsPage(t, { settings: { highlightProjectLevel: 39, highlightThreadLevel: 3 } });
+  page.click(`${PROJECT_LEVEL}: больше`);
+  page.click(`${THREAD_LEVEL}: меньше`);
+  assert.deepEqual(page.state.saved, [{ highlightProjectLevel: 40 }, { highlightThreadLevel: 2 }]);
+  assert.deepEqual(levelsIn(page.html()), [40, 2]);
+  const off = (name) => page.document.querySelector(`button[aria-label="${name}"]`).attributes.has('disabled');
+  assert.deepEqual([`${PROJECT_LEVEL}: меньше`, `${PROJECT_LEVEL}: больше`, `${THREAD_LEVEL}: меньше`, `${THREAD_LEVEL}: больше`].map(off), [false, true, true, false]);
+  sdk.settings = { language: 'ru', highlightProjectLevel: 40, highlightThreadLevel: 2 };
   page.show({});
-  assert.deepEqual(strengths(), ['soft', 'strong']);
-  const field = page.document.querySelector('select[aria-label="Яркость подсветки треда"]').closest('div');
-  page.press(field.querySelector('button'));
-  assert.deepEqual(page.state.saved[1], { threadHighlightStrength: null });
-  // The project strength alone leaves the thread at its own default.
-  sdk.settings = { language: 'ru', highlightStrength: 'strong' };
+  const reset = (name) => page.document.querySelector(`input[aria-label="${name}"]`).parentNode.parentNode.querySelector('button');
+  page.press(reset(THREAD_LEVEL));
+  assert.deepEqual(page.state.saved.at(-1), { highlightThreadLevel: null });
+  sdk.settings = { language: 'ru', highlightProjectLevel: 40 };
   page.show({});
-  assert.deepEqual(strengths(), ['strong', 'normal']);
+  assert.deepEqual(levelsIn(page.html()), [40, 9]);
+  assert.ok(reset(THREAD_LEVEL).attributes.has('disabled') && !reset(PROJECT_LEVEL).attributes.has('disabled'));
 });
 
 test('settings, stripe: a switch after «Подсвечивать открытый тред», disabled without it; the sample loses the stripe and keeps the tint', (t) => {
@@ -515,24 +535,23 @@ test('settings, stripe: a switch after «Подсвечивать открыты
   assert.deepEqual([box().checked, box().attributes.has('disabled')], [true, true]);
 });
 
-test('settings, «Сбросить всё» clears the stripe and the thread strength, and wakes up for each of them alone', (t) => {
-  const page = settingsPage(t, { settings: { highlightStripe: false, threadHighlightStrength: 'soft' } });
+test('settings, «Сбросить всё» clears the stripe and both levels, and wakes up for each of them alone', (t) => {
+  const page = settingsPage(t, { settings: { highlightStripe: false, highlightProjectLevel: 20, highlightThreadLevel: 20 } });
   page.click('Сбросить всё');
-  assert.deepEqual([page.state.saved[0].highlightStripe, page.state.saved[0].threadHighlightStrength], [null, null]);
-  for (const changed of [{ highlightStripe: false }, { threadHighlightStrength: 'soft' }]) {
+  assert.deepEqual(['highlightStripe', 'highlightProjectLevel', 'highlightThreadLevel'].map((key) => page.state.saved[0][key]), [null, null, null]);
+  for (const changed of [{ highlightStripe: false }, { highlightProjectLevel: 17 }, { highlightThreadLevel: 10 }]) {
     sdk.settings = { language: 'auto', ...changed };
     assert.doesNotMatch(/<button[^>]*>Reset all/.exec(render(SettingsPage))[0], / disabled=/);
   }
 });
 
-test('styles: each strength moves only its own tints', () => {
+test('styles: the project and the thread tint are one formula, each over its own level', () => {
   const css = render(SettingsPage);
-  const uses = (name) => [...css.matchAll(new RegExp(`${name}(?:-hover)?: calc\\([^;]*var\\((--[\\w-]+), 1\\)`, 'g'))].map((match) => match[1]);
-  assert.deepEqual(uses('--bbs-tint'), Array(4).fill('--bbs-strength'));
-  assert.deepEqual(uses('--bbs-thread-tint'), Array(4).fill('--bbs-thread-strength'));
-  const sets = (attribute) => [...css.matchAll(new RegExp(`\\[${attribute}=(?:"|&quot;)(\\w+)(?:"|&quot;)\\] \\{ (--[\\w-]+): ([\\d.]+); \\}`, 'g'))].map((match) => match.slice(1));
-  assert.deepEqual(sets('data-highlight'), [['soft', '--bbs-strength', '0.55'], ['strong', '--bbs-strength', '1.8']]);
-  assert.deepEqual(sets('data-thread-highlight'), [['soft', '--bbs-thread-strength', '0.55'], ['strong', '--bbs-thread-strength', '1.8']]);
+  const formulas = (tint) => [...css.matchAll(new RegExp(`--bbs-${tint}(?:-hover)?: ([^;]+);`, 'g'))].map((match) => match[1]);
+  const project = formulas('project-tint');
+  assert.equal(project.length, 2);
+  assert.ok(project[0].includes('var(--bbs-project-level)'));
+  assert.deepEqual(formulas('thread-tint'), project.map((formula) => formula.replaceAll('project', 'thread')));
 });
 
 test('settings, − and +: quick clicks count up from the number on screen and stop at the range', (t) => {
@@ -612,7 +631,7 @@ test('settings, provider icons: a pick from the catalog is stored, «Авто» 
   page.show({});
   page.click('Сбросить всё');
   assert.deepEqual(page.state.prefs, DEFAULT_PREFS);
-  assert.equal(page.state.saved.at(-1).highlightStrength, null);
+  assert.equal(page.state.saved.at(-1).highlightProjectLevel, null);
 });
 
 test('settings, provider icons: the providers are listed by name, the source list stays as it was', (t) => {

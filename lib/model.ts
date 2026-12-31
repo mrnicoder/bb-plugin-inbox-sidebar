@@ -5,8 +5,8 @@ import type { Dict } from "./i18n.ts";
 
 export type ThreadState = "needs" | "failed" | "working" | "unread" | "postponed" | "done";
 
-/** Defaults of the list limits; the plugin settings override them (see server.ts, hooks/useLimits.ts). */
-export const LIMIT_DEFAULTS = { projectVisible: 3, waitingVisible: 10, workingVisible: 10, sectionVisible: 10, moreStep: 10, recentVisible: 5 } as const;
+/** Defaults of the number settings: the list limits and the two highlight levels; the plugin settings override them (see server.ts, hooks/useLimits.ts). */
+export const LIMIT_DEFAULTS = { projectVisible: 3, waitingVisible: 10, workingVisible: 10, sectionVisible: 10, moreStep: 10, recentVisible: 5, highlightProjectLevel: 16, highlightThreadLevel: 9 } as const;
 export type LimitKey = keyof typeof LIMIT_DEFAULTS;
 /** The collapsible sections of the list, in display order; each has the plugin setting `<id>Collapsed`. */
 export const SECTION_IDS = ["waiting", "drafts", "working", "servers", "recent", "projects", "hidden"] as const;
@@ -32,9 +32,6 @@ export const SECTION_TITLE_KEYS = {
   projects: "sectionProjects",
   hidden: "sectionHidden",
 } as const satisfies Record<SectionId, keyof Dict>;
-/** How strong the project highlight or the thread highlight is, each by its own setting; «normal» is the tint of styles.tsx as is. */
-export const HIGHLIGHT_STRENGTHS = ["soft", "normal", "strong"] as const;
-export type HighlightStrength = (typeof HIGHLIGHT_STRENGTHS)[number];
 export const collapsedKey = (id: SectionId): CollapsedKey => `${id}Collapsed`;
 /** Whether a section starts collapsed: the stored setting when it is a boolean, else the default. */
 export function sectionCollapsed(values: Readonly<Record<string, unknown>> | null | undefined, id: SectionId): boolean {
@@ -42,10 +39,11 @@ export function sectionCollapsed(values: Readonly<Record<string, unknown>> | nul
   return typeof value === "boolean" ? value : SECTION_COLLAPSED_DEFAULTS[id];
 }
 /**
- * Allowed integer range per limit. `projectVisible`: done threads shown per expanded project, and archived ones per project of the archive, before «Ещё N»;
+ * Allowed integer range per number setting. `projectVisible`: done threads shown per expanded project, and archived ones per project of the archive, before «Ещё N»;
  * `waitingVisible`, `workingVisible`: rows of «Ждут тебя» and of «Работают» before «Ещё N»;
  * `sectionVisible`: rows of «Черновики» and of «Серверы» before «Ещё N»; `moreStep`: rows each «Ещё N» click reveals;
- * `recentVisible`: rows of «Недавние» before «Ещё N».
+ * `recentVisible`: rows of «Недавние» before «Ещё N»;
+ * `highlightProjectLevel`, `highlightThreadLevel`: tint of the current project and of the open thread, in percent of the project colour (light theme; see styles.tsx).
  */
 export const LIMIT_RANGES: Readonly<Record<LimitKey, { min: number; max: number }>> = {
   projectVisible: { min: 0, max: 50 },
@@ -54,6 +52,8 @@ export const LIMIT_RANGES: Readonly<Record<LimitKey, { min: number; max: number 
   sectionVisible: { min: 1, max: 200 },
   moreStep: { min: 1, max: 200 },
   recentVisible: { min: 1, max: 200 },
+  highlightProjectLevel: { min: 2, max: 40 },
+  highlightThreadLevel: { min: 2, max: 40 },
 };
 
 /** The fields of bb's PluginSidebarThread this model reads. */

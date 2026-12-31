@@ -22,7 +22,8 @@ function matches(node, selector) {
 
 class FakeNode {
   constructor(nodeType, nodeName, ownerDocument) {
-    Object.assign(this, { nodeType, nodeName, tagName: nodeName, ownerDocument, namespaceURI: 'http://www.w3.org/1999/xhtml', parentNode: null, childNodes: [], attributes: new Map(), style: { setProperty() {} } });
+    Object.assign(this, { nodeType, nodeName, tagName: nodeName, ownerDocument, namespaceURI: 'http://www.w3.org/1999/xhtml', parentNode: null, childNodes: [], attributes: new Map(), listeners: {}, vars: new Map() });
+    this.style = { setProperty: (name, value) => { this.vars.set(name, value); } };
   }
   get options() { return this.childNodes; } // React reads them on a <select>
   get firstChild() { return this.childNodes[0] ?? null; }
@@ -43,8 +44,8 @@ class FakeNode {
   }
   setAttribute(name, value) { this.attributes.set(name, String(value)); }
   removeAttribute(name) { this.attributes.delete(name); }
-  addEventListener() {}
-  removeEventListener() {}
+  addEventListener(type, listener) { this.listeners[type] = listener; }
+  removeEventListener(type) { delete this.listeners[type]; }
   get isConnected() { return this.nodeType === 9 || (this.parentNode?.isConnected ?? false); }
   get dataset() { return { threadId: this.attributes.get('data-thread-id') }; }
   closest(selector) { return matches(this, selector) ? this : (this.parentNode?.closest(selector) ?? null); }
@@ -58,7 +59,8 @@ class FakeNode {
   get html() {
     if (this.nodeType === 3) return escape(this.nodeValue);
     const attributes = [...this.attributes].map(([name, value]) => ` ${name}="${escape(value)}"`).join('');
-    return `<${this.nodeName}${attributes}>${this.childNodes.map((child) => child.html).join('')}</${this.nodeName}>`;
+    const style = this.vars.size === 0 ? '' : ` style="${[...this.vars].map(([name, value]) => `${name}:${value}`).join(';')}"`;
+    return `<${this.nodeName}${attributes}${style}>${this.childNodes.map((child) => child.html).join('')}</${this.nodeName}>`;
   }
   all() { return [this, ...this.childNodes.flatMap((child) => child.all())]; }
 }
@@ -99,6 +101,14 @@ export function live(component, props) {
     /** Types into the field with this accessible name. */
     type(name, value) {
       act(() => handlers(container.querySelector(`input[aria-label="${name}"]`)).onChange(event({ target: { value } })));
+    },
+    /** Drags the slider with this accessible name through the values, without letting go. */
+    slide(name, ...values) {
+      for (const value of values) this.type(name, String(value));
+    },
+    /** Lets the slider go: the browser fires the native `change` once. */
+    release(name) {
+      act(() => container.querySelector(`input[aria-label="${name}"]`).listeners.change());
     },
     /** Presses Enter in the field with this accessible name; true when the field gives the focus away (on a phone the keyboard closes). */
     enter(name) {

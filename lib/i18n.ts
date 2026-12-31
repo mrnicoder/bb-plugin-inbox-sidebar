@@ -1,7 +1,6 @@
 // UI strings in two languages. `ru` is the source of truth for the key set; `en` must match it exactly (TS error otherwise).
 // Pure module: shared by the app bundle, the server (CLI) and the tests, so no React and no SDK imports here.
 
-import type { HighlightStrength } from "./model.ts";
 
 export type Lang = "en" | "ru";
 export type LanguageSetting = "auto" | Lang;
@@ -132,11 +131,10 @@ const ru = {
   settingsHighlightThreadHint: "Строка открытого треда получает фон цвета проекта. Выключено — серый фон.",
   settingsHighlightStripe: "Полоса слева у открытого треда",
   settingsHighlightStripeHint: "Полоса цвета проекта у левого края строки. Видна, только когда включено «Подсвечивать открытый тред».",
-  settingsHighlightStrength: "Яркость подсветки проекта",
-  settingsHighlightStrengthHint: "Насколько ярок фон текущего проекта.",
-  settingsThreadHighlightStrength: "Яркость подсветки треда",
-  settingsThreadHighlightStrengthHint: "Насколько ярок фон открытого треда. Полосу слева не меняет.",
-  settingsStrength: (value: HighlightStrength) => ({ soft: "Мягкая", normal: "Обычная", strong: "Сильная" })[value],
+  settingsProjectLevel: "Яркость подсветки проекта",
+  settingsProjectLevelHint: "Насколько ярок фон текущего проекта. То же число у треда даёт ту же яркость.",
+  settingsThreadLevel: "Яркость подсветки треда",
+  settingsThreadLevelHint: "Насколько ярок фон открытого треда. Полосу слева не меняет.",
   settingsPreview: "Пример",
   settingsPreviewProject: "Мой проект",
   settingsPreviewOpen: "Открытый тред",
@@ -335,11 +333,10 @@ const en: Dict = {
   settingsHighlightThreadHint: "The row of the open thread gets a background in its project colour. Off: a grey background.",
   settingsHighlightStripe: "Stripe on the open thread",
   settingsHighlightStripeHint: "A stripe in the project colour at the left edge of the row. Shows only while «Highlight the open thread» is on.",
-  settingsHighlightStrength: "Project highlight strength",
-  settingsHighlightStrengthHint: "How bright the background of the current project is.",
-  settingsThreadHighlightStrength: "Thread highlight strength",
-  settingsThreadHighlightStrengthHint: "How bright the background of the open thread is. The stripe stays as it is.",
-  settingsStrength: (value) => ({ soft: "Soft", normal: "Normal", strong: "Strong" })[value],
+  settingsProjectLevel: "Project highlight strength",
+  settingsProjectLevelHint: "How bright the background of the current project is. The same number for the thread gives the same brightness.",
+  settingsThreadLevel: "Thread highlight strength",
+  settingsThreadLevelHint: "How bright the background of the open thread is. The stripe stays as it is.",
   settingsPreview: "Preview",
   settingsPreviewProject: "My project",
   settingsPreviewOpen: "Open thread",

@@ -5,7 +5,7 @@ bb lists threads by time. With a dozen agents running, the question you have to 
 - **Waiting for you** on top: questions, approvals, failed runs and finished threads you have not read.
 - **Drafts, Working, Servers and Recent** in their own sections. All other threads fold into one group per project.
 - **Child threads** sit under their parent in Waiting for you and Working. A child thread that finishes its work shows up in Waiting for you; you can turn that off.
-- **Your layout:** put the sections in your own order, hide the ones you do not need, and set how strong the highlight of the open project and of the open thread is, each on its own.
+- **Your layout:** put the sections in your own order, hide the ones you do not need, and set how strong the highlight of the open project and of the open thread is, each with its own slider.
 - **Coloured provider logos** in the bar above a thread and in bb's Provider Usage panel, with an API badge for API connections. Pick another icon by hand from a catalog of 98.
 - **Later** postpones a thread until it asks you, fails or runs again. **Close** clears a finished one. Undo stays on screen for 8 seconds.
 - **Mod+Shift+J** opens the next thread that needs you. Later, Close and Archive have shortcuts too, and you can rebind them.

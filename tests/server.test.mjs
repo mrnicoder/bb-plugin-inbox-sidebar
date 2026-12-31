@@ -316,31 +316,24 @@ test('highlightCurrentThread: a boolean setting, on by default, bilingual, setta
   assert.ok(!settingsPatchSchema.safeParse({ highlightCurrentThread: 'yes' }).success);
 });
 
-test('highlightStrength: soft, normal or strong, normal by default, bilingual, settable and resettable', async () => {
+test('highlight levels: two numbers from 2 to 40, 16 and 9 by default, bilingual, settable and resettable apart; the old selects are gone', async () => {
   const w = await boot();
-  const setting = w.settings.highlightStrength;
-  assert.deepEqual([setting.type, setting.default, setting.options], ['select', 'normal', ['soft', 'normal', 'strong']]);
-  assert.match(setting.label, /Project highlight strength \/ Яркость подсветки проекта/);
-  await w.handlers.settings_set({ highlightStrength: 'strong' });
-  assert.deepEqual(w.stored, { highlightStrength: 'strong' });
-  await w.handlers.settings_set({ highlightStrength: null });
-  assert.deepEqual(w.stored, {});
-  assert.ok(settingsPatchSchema.safeParse({ highlightStrength: 'soft' }).success);
-  assert.ok(!settingsPatchSchema.safeParse({ highlightStrength: 'max' }).success);
-});
-
-test('threadHighlightStrength: its own select, normal by default whatever the project strength is, settable and resettable', async () => {
-  const w = await boot();
-  const setting = w.settings.threadHighlightStrength;
-  assert.deepEqual([setting.type, setting.default, setting.options], ['select', 'normal', ['soft', 'normal', 'strong']]);
-  assert.match(setting.label, /Thread highlight strength \/ Яркость подсветки треда/);
-  await w.handlers.settings_set({ highlightStrength: 'strong' });
-  await w.handlers.settings_set({ threadHighlightStrength: 'soft' });
-  assert.deepEqual(w.stored, { highlightStrength: 'strong', threadHighlightStrength: 'soft' });
-  await w.handlers.settings_set({ threadHighlightStrength: null });
-  assert.deepEqual(w.stored, { highlightStrength: 'strong' });
-  assert.ok(settingsPatchSchema.safeParse({ threadHighlightStrength: 'soft' }).success);
-  assert.ok(!settingsPatchSchema.safeParse({ threadHighlightStrength: 'max' }).success);
+  for (const [key, byDefault, label] of [
+    ['highlightProjectLevel', 16, /Project highlight strength \/ Яркость подсветки проекта/],
+    ['highlightThreadLevel', 9, /Thread highlight strength \/ Яркость подсветки треда/],
+  ]) {
+    assert.deepEqual([w.settings[key].type, w.settings[key].default], ['number', byDefault]);
+    assert.match(w.settings[key].label, label);
+    for (const good of [2, 40, null]) assert.ok(settingsPatchSchema.safeParse({ [key]: good }).success, `${key}: ${good}`);
+    for (const bad of [1, 41, 9.5, 'strong']) assert.ok(!settingsPatchSchema.safeParse({ [key]: bad }).success, `${key}: ${bad}`);
+    await assert.rejects(() => w.handlers.settings_set({ [key]: 41 }), /./);
+  }
+  await w.handlers.settings_set({ highlightProjectLevel: 20 });
+  await w.handlers.settings_set({ highlightThreadLevel: 20 });
+  assert.deepEqual(w.stored, { highlightProjectLevel: 20, highlightThreadLevel: 20 });
+  await w.handlers.settings_set({ highlightThreadLevel: null });
+  assert.deepEqual(w.stored, { highlightProjectLevel: 20 });
+  assert.ok(!('highlightStrength' in w.settings) && !('threadHighlightStrength' in w.settings));
 });
 
 test('highlightStripe: a boolean setting, on by default, bilingual, settable and resettable', async () => {

@@ -22,7 +22,7 @@ import { isTypingTarget, listKeyAction, stepIndex } from "../lib/nav.ts";
 import { cn } from "@/lib/utils";
 import { Input } from "@/components/ui/input";
 import { ProjectGroup } from "./project-group.tsx";
-import { HostStatusDot, SidebarStyles } from "./styles.tsx";
+import { HostStatusDot, SidebarStyles, levelVars } from "./styles.tsx";
 import { requestStyle } from "../lib/style-store.ts";
 import { Chip } from "./chip.tsx";
 import { CollapsibleSection } from "./collapsible-section.tsx";
@@ -97,7 +97,7 @@ export function ArchivedRows({ rows, ctx }: { rows: readonly TreeNode[]; ctx: Ro
 export function SidebarList({ activeThreadId, onNavigate, isCompactViewport }: PluginThreadListProps) {
   const { prefs, error: prefsError, update } = usePrefs();
   const t = useT();
-  const { projectVisible, recentVisible, collapsed, highlightCurrentThread, highlightStripe, highlightStrength, threadHighlightStrength } = useLimits();
+  const { projectVisible, recentVisible, collapsed, highlightCurrentThread, highlightStripe, highlightProjectLevel, highlightThreadLevel } = useLimits();
   const sdk = useThreadsApi();
   usePeerPolling();
   const { peer, loading: peerLoading } = usePeer();
@@ -393,7 +393,7 @@ export function SidebarList({ activeThreadId, onNavigate, isCompactViewport }: P
   };
 
   return (
-    <div data-highlight={highlightStrength} data-thread-highlight={threadHighlightStrength} className="bbs-root flex min-h-0 flex-1 flex-col text-sidebar-foreground">
+    <div style={levelVars(highlightProjectLevel, highlightThreadLevel)} className="bbs-root flex min-h-0 flex-1 flex-col text-sidebar-foreground">
       <SidebarStyles />
       {hostCounts === null ? null : (
         <HostTabs hosts={hosts} scope={hostScope} totalAttention={hostCounts.totalAttention} counts={hostCounts.byHost} onPick={pickHost} t={t} />
