@@ -11,6 +11,8 @@ export function useLimits(): Record<LimitKey, number> & { highlightCurrentProjec
   };
   return {
     projectVisible: read("projectVisible"),
+    waitingVisible: read("waitingVisible"),
+    workingVisible: read("workingVisible"),
     sectionVisible: read("sectionVisible"),
     moreStep: read("moreStep"),
     recentVisible: read("recentVisible"),

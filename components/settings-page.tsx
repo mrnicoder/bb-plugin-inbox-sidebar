@@ -19,7 +19,7 @@ import { HighlightPreview } from "./highlight-preview.tsx";
 import { IconCatalog } from "./icon-catalog.tsx";
 import { ColoredProviderIcon } from "./provider-icon.tsx";
 
-const LIMIT_KEYS = ["projectVisible", "sectionVisible", "recentVisible", "moreStep"] as const satisfies readonly LimitKey[];
+const LIMIT_KEYS = ["projectVisible", "waitingVisible", "workingVisible", "sectionVisible", "recentVisible", "moreStep"] as const satisfies readonly LimitKey[];
 
 type FlagKey = CollapsedKey | "highlightCurrentProject" | "highlightCurrentThread" | "coloredProviderIcons" | "childThreadsUnread";
 
@@ -146,6 +146,8 @@ export function SettingsPage() {
 
   const labels: Record<LimitKey, { label: string; hint: string }> = {
     projectVisible: { label: t.settingsProjectVisible, hint: t.settingsProjectVisibleHint },
+    waitingVisible: { label: t.settingsWaitingVisible, hint: t.settingsWaitingVisibleHint },
+    workingVisible: { label: t.settingsWorkingVisible, hint: t.settingsWorkingVisibleHint },
     sectionVisible: { label: t.settingsSectionVisible, hint: t.settingsSectionVisibleHint },
     recentVisible: { label: t.settingsRecentVisible, hint: t.settingsRecentVisibleHint },
     moreStep: { label: t.settingsMoreStep, hint: t.settingsMoreStepHint },
@@ -379,7 +381,7 @@ export function SettingsPage() {
           onClick={() => {
             resetSections();
             update((p) => ({ ...p, providerIcons: {} }));
-            void save("language", { language: null, projectVisible: null, highlightCurrentProject: null, highlightCurrentThread: null, highlightStrength: null, coloredProviderIcons: null, childThreadsUnread: null, sectionVisible: null, recentVisible: null, moreStep: null, ...collapsedReset }, () => setDrafts({}));
+            void save("language", { language: null, projectVisible: null, highlightCurrentProject: null, highlightCurrentThread: null, highlightStrength: null, coloredProviderIcons: null, childThreadsUnread: null, waitingVisible: null, workingVisible: null, sectionVisible: null, recentVisible: null, moreStep: null, ...collapsedReset }, () => setDrafts({}));
           }}
         >
           {t.settingsResetAll}

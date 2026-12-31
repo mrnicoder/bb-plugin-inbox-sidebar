@@ -120,7 +120,7 @@ test('list: a working parent is a normal row with a link and actions; its childr
 });
 
 test('list: «Ещё N» counts rows inside groups, and the open thread past the limit shows under its own parent', () => {
-  sdk.settings.sectionVisible = 2;
+  Object.assign(sdk.settings, { workingVisible: 2, waitingVisible: 50, sectionVisible: 50 });
   const at = (n) => ({ updatedAt: NOW - n });
   const threads = [thread('p3'), ...[1, 2, 3].map((n) => busy(`a3${n}`, 'p3', at(n))), thread('q3'), busy('b3', 'q3', at(8)), busy('c3', 'q3', at(9))];
   const view = list(threads);
@@ -207,7 +207,7 @@ test('waiting list: children under a muted parent that folds; a waiting parent i
 
 test('waiting list: the limit takes the most urgent rows first, so a question never hides behind unread threads of a group', () => {
   waitingPrefs();
-  sdk.settings.sectionVisible = 3;
+  Object.assign(sdk.settings, { waitingVisible: 3, workingVisible: 50, sectionVisible: 50 });
   const view = list([thread('u1'), ask('ua', 'u1'), ...[1, 2, 3, 4].map((n) => fresh(`un${n}`, 'u1', { updatedAt: NOW - n })), fresh('u2'), fail('ub', 'u2')]);
   assert.deepEqual(view.rows(), ['ua', 'u2', 'ub']); // `u2` waits less than `un1`, but its child failed
   assert.ok(textOf(view.html()).endsWith('Ещё 4'));
@@ -216,6 +216,24 @@ test('waiting list: the limit takes the most urgent rows first, so a question ne
   view.show(props(null));
   view.click('Ещё 4');
   assert.deepEqual(view.rows(), ['ua', 'un1', 'un2', 'un3', 'un4', 'u2', 'ub']);
+});
+
+test('«Ждут тебя» and «Работают» stop each at its own limit, 10 by default; the limit of the other sections does not touch them', () => {
+  waitingPrefs();
+  const many = (make, prefix) => Array.from({ length: 12 }, (_, i) => make(`${prefix}${i}`, null, { updatedAt: NOW - i }));
+  const threads = [...many(fresh, 'lw'), ...many(busy, 'lr')];
+  const count = (view, prefix) => view.rows().filter((id) => id.startsWith(prefix)).length;
+  const byDefault = list(threads);
+  assert.deepEqual([count(byDefault, 'lw'), count(byDefault, 'lr')], [10, 10]);
+  sdk.settings.sectionVisible = 1; // the other sections only
+  const other = list(threads);
+  assert.deepEqual([count(other, 'lw'), count(other, 'lr')], [10, 10]);
+  sdk.settings.waitingVisible = 4;
+  const waiting = list(threads);
+  assert.deepEqual([count(waiting, 'lw'), count(waiting, 'lr')], [4, 10]);
+  sdk.settings.workingVisible = 7;
+  const both = list(threads);
+  assert.deepEqual([count(both, 'lw'), count(both, 'lr')], [4, 7]);
 });
 
 test('waiting and working lists fold the same parent apart; opening a thread unfolds both', () => {

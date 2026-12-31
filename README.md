@@ -146,8 +146,10 @@ Open the plugin's icon in bb's left rail. Changes apply at once. A **Reset** but
 | Highlight the current project | on, off | on | The project of the open thread gets a background in its icon colour. If that project is collapsed, the open thread shows under it. |
 | Highlight the open thread | on, off | on | The row of the open thread gets a tint and a stripe in its project colour. Off: a grey background. |
 | Highlight strength | Soft, Normal, Strong | Normal | How bright both highlights are. A preview under the setting shows the result. |
-| Rows in a section | 1–200 | 10 | Rows in Waiting for you, Working and the like before **More**. |
-| Rows in Recent | 1–200 | 5 | The same, for Recent only. |
+| Rows in Waiting for you | 1–200 | 10 | Rows in Waiting for you before **More**. The open thread always shows, even past the limit. |
+| Rows in Working | 1–200 | 10 | The same, for Working. |
+| Rows in other sections | 1–200 | 10 | Rows in Drafts and in Servers before **More**. |
+| Rows in Recent | 1–200 | 5 | Rows in Recent before **More**. |
 | Show finished child threads | on, off | on | A child thread that finishes its work becomes unread and moves to Waiting for you, under its parent. |
 | «More» step | 1–200 | 10 | Rows that each **More** click adds. |
 | Sections: Show | on, off per section | on | Takes a section off the list. |

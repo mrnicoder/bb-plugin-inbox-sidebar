@@ -1,5 +1,6 @@
 import { ChevronDown, ChevronRight } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { useLimits } from "../hooks/useLimits.ts";
 import { containsThread, isWaitingState, urgency } from "../lib/model.ts";
 import type { ProjectChip, ThreadState, TreeNode } from "../lib/model.ts";
 import { toggleGroup, useFoldedGroups } from "../lib/view-store.ts";
@@ -24,6 +25,7 @@ export function GroupedRows({ section, nodes, chips, ctx, unfold }: {
 }) {
   const folded = useFoldedGroups(section);
   const listed = LISTED[section];
+  const { waitingVisible, workingVisible } = useLimits();
   const toggle = (id: string) => toggleGroup(section, id);
   const isOpen = (node: TreeNode) => unfold || !folded.has(node.thread.id);
   const rowsOf = (list: readonly TreeNode[]): TreeNode[] =>
@@ -31,7 +33,10 @@ export function GroupedRows({ section, nodes, chips, ctx, unfold }: {
       const inside = isOpen(node) ? rowsOf(node.children) : [];
       return listed(node.state) || !isOpen(node) ? [node, ...inside] : inside;
     });
-  const { rows, more } = useCappedRows(rowsOf(nodes).sort((a, b) => urgency(a) - urgency(b)), { keep: (node) => containsThread(node, ctx.activeThreadId) });
+  const { rows, more } = useCappedRows(rowsOf(nodes).sort((a, b) => urgency(a) - urgency(b)), {
+    visible: section === "waiting" ? waitingVisible : workingVisible,
+    keep: (node) => containsThread(node, ctx.activeThreadId),
+  });
   const shown = new Set(rows);
   const draw = (node: TreeNode, parent?: TreeNode): React.ReactNode => {
     const { thread } = node;

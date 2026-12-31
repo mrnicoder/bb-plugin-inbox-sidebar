@@ -397,8 +397,8 @@ test('the settings page names the default next to the range of every number, in 
     sdk.settings = { language };
     return textOf(render(SettingsPage)).match(/\((?:от|from) \d[^)]*\)/g);
   };
-  assert.deepEqual(hints('ru'), ['(от 0 до 50, по умолчанию 3)', '(от 1 до 200, по умолчанию 10)', '(от 1 до 200, по умолчанию 5)', '(от 1 до 200, по умолчанию 10)']);
-  assert.deepEqual(hints('en'), ['(from 0 to 50, default 3)', '(from 1 to 200, default 10)', '(from 1 to 200, default 5)', '(from 1 to 200, default 10)']);
+  assert.deepEqual(hints('ru'), ['(от 0 до 50, по умолчанию 3)', '(от 1 до 200, по умолчанию 10)', '(от 1 до 200, по умолчанию 10)', '(от 1 до 200, по умолчанию 10)', '(от 1 до 200, по умолчанию 5)', '(от 1 до 200, по умолчанию 10)']);
+  assert.deepEqual(hints('en'), ['(from 0 to 50, default 3)', '(from 1 to 200, default 10)', '(from 1 to 200, default 10)', '(from 1 to 200, default 10)', '(from 1 to 200, default 5)', '(from 1 to 200, default 10)']);
 });
 
 /** The settings page over stored prefs and settings: what it writes comes back, as in bb. */
@@ -497,12 +497,39 @@ test('settings, − and +: quick clicks count up from the number on screen and s
 
 test('settings, number fields: the phone keyboard shows «Done», not «Next», which jumps to the icon search far below', (t) => {
   const page = settingsPage(t);
-  for (const label of ['Тредов в открытом проекте', 'Строк в разделе', 'Строк в «Недавних»', 'Шаг «Ещё»']) {
+  for (const label of ['Тредов в открытом проекте', 'Строк в «Ждут тебя»', 'Строк в «Работают»', 'Строк в остальных разделах', 'Строк в «Недавних»', 'Шаг «Ещё»']) {
     assert.match(page.attributes('input', label), /enterkeyhint="done"/i, label);
   }
   page.type('Шаг «Ещё»', '25');
   assert.equal(page.enter('Шаг «Ещё»'), true); // the keyboard closes
   assert.deepEqual(page.state.saved, [{ moreStep: 25 }]); // saved once
+});
+
+test('settings, list limits: «Ждут тебя», «Работают» and the rest are separate fields, each saved and reset alone and by «Сбросить всё»', (t) => {
+  const page = settingsPage(t);
+  const labels = () => [...page.document.querySelectorAll('input')].filter((input) => input.attributes.get('inputMode') === 'numeric').map((input) => input.attributes.get('aria-label'));
+  assert.deepEqual(labels(), ['Тредов в открытом проекте', 'Строк в «Ждут тебя»', 'Строк в «Работают»', 'Строк в остальных разделах', 'Строк в «Недавних»', 'Шаг «Ещё»']);
+  assert.ok(textOf(page.html()).includes('«Черновиках» и «Серверах»'));
+  for (const [key, label] of [['waitingVisible', 'Строк в «Ждут тебя»'], ['workingVisible', 'Строк в «Работают»']]) {
+    page.state.saved.length = 0;
+    sdk.settings = { language: 'ru' };
+    page.show({});
+    const field = () => page.document.querySelector(`input[aria-label="${label}"]`);
+    assert.equal(field().value, '10');
+    page.type(label, '25');
+    page.enter(label);
+    assert.deepEqual(page.state.saved, [{ [key]: 25 }]);
+    sdk.settings = { language: 'ru', [key]: 25 };
+    page.show({});
+    assert.equal(field().value, '25');
+    page.press(field().parentNode.querySelector('button')); // the field's own «Сбросить»
+    assert.deepEqual(page.state.saved.at(-1), { [key]: null });
+    page.click('Сбросить всё');
+    assert.equal(page.state.saved.at(-1)[key], null);
+    // «Reset all» wakes up for this limit alone; `auto` is English here.
+    sdk.settings = { language: 'auto', [key]: 25 };
+    assert.doesNotMatch(/<button[^>]*>Reset all/.exec(render(SettingsPage))[0], / disabled=/);
+  }
 });
 
 test('settings, provider icons: a pick from the catalog is stored, «Авто» clears it, «Сбросить всё» clears all', (t) => {

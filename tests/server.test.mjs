@@ -258,7 +258,7 @@ test('Language setting label and description are bilingual', async () => {
 
 test('Limit settings: number type, defaults from the model, bilingual labels', async () => {
   const w = await boot();
-  for (const key of ['projectVisible', 'sectionVisible', 'moreStep', 'recentVisible']) {
+  for (const key of ['projectVisible', 'waitingVisible', 'workingVisible', 'sectionVisible', 'moreStep', 'recentVisible']) {
     assert.equal(w.settings[key].type, 'number');
     assert.equal(w.settings[key].default, LIMIT_DEFAULTS[key]);
     assert.match(w.settings[key].label, /[А-Яа-я]/);
@@ -374,6 +374,21 @@ test('settings_set: writes values, null resets, a value out of range or not an i
   }
   assert.equal(w.stored.sectionVisible, 200);
   assert.equal(w.stored.moreStep, 20);
+});
+
+test('waitingVisible and workingVisible: 10 by default, 1–200, stored and reset apart from each other and from sectionVisible', async () => {
+  const w = await boot();
+  assert.match(w.settings.waitingVisible.label, /^Rows in Waiting for you \/ Строк в «Ждут тебя»$/);
+  assert.match(w.settings.workingVisible.label, /^Rows in Working \/ Строк в «Работают»$/);
+  assert.match(w.settings.sectionVisible.label, /^Rows in other sections \/ Строк в остальных разделах$/);
+  await w.handlers.settings_set({ waitingVisible: 1, workingVisible: 200, sectionVisible: 7 });
+  assert.deepEqual(w.stored, { waitingVisible: 1, workingVisible: 200, sectionVisible: 7 });
+  for (const key of ['waitingVisible', 'workingVisible']) {
+    assert.equal(w.settings[key].default, 10);
+    for (const bad of [0, 201, 2.5]) await assert.rejects(() => w.handlers.settings_set({ [key]: bad }), /./, `${key} ${bad}`);
+  }
+  await w.handlers.settings_set({ waitingVisible: null });
+  assert.deepEqual(w.stored, { workingVisible: 200, sectionVisible: 7 });
 });
 
 test('settings_set input schema: partial patch, null resets, range and integer enforced', () => {
